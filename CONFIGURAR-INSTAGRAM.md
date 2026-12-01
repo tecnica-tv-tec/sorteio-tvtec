@@ -21,9 +21,10 @@ No app do Instagram, na conta @tvtecjundiai: **Configurações → Tipo de conta
 
 > O token é como uma senha: não envie por e-mail, WhatsApp ou chat. Cole apenas no Supabase (passo 4).
 
-## 4. Guardar o token no Supabase
+## 4. Guardar o token e criar a senha do operador no Supabase
 1. Acesse **supabase.com** → projeto **redacao-tvtec** → **Edge Functions → Secrets**.
 2. **Add new secret**: nome `IG_ACCESS_TOKEN`, valor = o token copiado. Salve.
+3. **Add new secret**: nome `SORTEIO_PIN`, valor = uma senha escolhida pela equipe (ex.: 12+ caracteres). É ela que o operador digita na tela do sorteio. Sem essa senha ninguém consegue buscar participantes nem sortear; a consulta e a verificação dos resultados continuam públicas.
 
 ## 5. Testar
 Abra no navegador:
@@ -32,7 +33,12 @@ https://qjedvtmoqcarhkkbausc.supabase.co/functions/v1/sorteio-instagram?acao=sta
 
 Deve aparecer: `{"conectado":true,"conta":"tvtecjundiai"}`.
 
-Pronto. Na ferramenta, etapa **2. Participantes**, cole o link da publicação e clique em **Buscar comentários no Instagram**.
+Pronto. Na ferramenta:
+1. Cole o link da publicação (pode ser o link copiado do app, com `?utm_source=...`).
+2. Digite a senha do operador e clique em **Buscar participantes**.
+3. Confira a lista e clique em **Sortear ganhador**.
+
+O sorteio é feito no servidor, uma única vez por coleta, e fica registrado publicamente em "Sorteios realizados", com link de verificação.
 
 ## Como funciona por dentro
 - `supabase/functions/sorteio-instagram`: localiza a publicação entre as mídias da conta, lê **todos** os comentários (paginação completa, sem limite) e, opcionalmente, as respostas.

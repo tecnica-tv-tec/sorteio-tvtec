@@ -1,15 +1,21 @@
-// Função "sorteio-instagram" — lê os comentários de uma publicação da própria conta
-// pela API oficial do Instagram (Instagram API with Instagram Login) e grava a coleta
-// de forma imutável na tabela public.sorteio_coletas.
+// Função "sorteio-instagram"
+// Lê os comentários de uma publicação da própria conta pela API oficial do Instagram,
+// grava a coleta (imutável) e realiza o sorteio no servidor (resultado imutável e público).
 //
-// GET ?acao=status                    -> conta conectada
-// GET ?url=<link da publicação>&respostas=1|0 -> coleta os comentários
-// GET ?coleta=<uuid>                  -> metadados + hash de uma coleta (verificação pública)
+// Operador (exige cabeçalho x-sorteio-pin):
+//   GET ?url=<link da publicação>&respostas=1|0   -> coleta os comentários
+//   GET ?sortear=<coleta_id>&suplentes=5           -> sorteia (uma única vez por coleta)
+// Público:
+//   GET ?acao=status        -> conta conectada?
+//   GET ?coleta=<id>        -> coleta completa (para verificação)
+//   GET ?resultado=<id>     -> resultado (por id do resultado ou da coleta)
+//   GET ?historico=1        -> últimos sorteios
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const IG = "https://graph.instagram.com";
 const ORIGENS = ["https://tecnica-tv-tec.github.io", "http://localhost:8765"];
 const LIMITE_COLETAS_HORA = 20;
+const ALG = "tvtec-sorteio-v1 (SHA-256, rejeição, Fisher-Yates parcial)";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -24,7 +30,7 @@ function cors(req: Request): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": ORIGENS.includes(o) ? o : ORIGENS[0],
     "Access-Control-Allow-Methods": "GET, OPTIONS",
-    "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info",
+    "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info, x-sorteio-pin",
     "Vary": "Origin",
   };
 }
@@ -33,24 +39,30 @@ async function sha256(s: string): Promise<string> {
   const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
+function hexAleatorio(n: number): string {
+  const a = new Uint8Array(n); crypto.getRandomValues(a);
+  return [...a].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function exigirOperador(req: Request) {
+  const pin = Deno.env.get("SORTEIO_PIN") ?? "";
+  if (!pin) throw new Erro(503, "Senha do operador ainda não configurada (SORTEIO_PIN) no Supabase.");
+  const dado = req.headers.get("x-sorteio-pin") ?? "";
+  const [a, b] = await Promise.all([sha256(dado), sha256(pin)]);
+  if (a !== b) { await new Promise((r) => setTimeout(r, 800)); throw new Erro(401, "Senha do operador incorreta."); }
+}
 
 async function ig(url: string) {
   const r = await fetch(url);
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) {
-    const m = j?.error?.message ?? `HTTP ${r.status}`;
-    throw new Erro(502, `Instagram respondeu com erro: ${m}`);
-  }
+  if (!r.ok || j.error) throw new Erro(502, `Instagram respondeu com erro: ${j?.error?.message ?? `HTTP ${r.status}`}`);
   return j;
 }
 
 async function obterToken(): Promise<string> {
   const { data } = await sb.from("sorteio_ig_token").select("token, atualizado_em").eq("id", 1).maybeSingle();
   let token = data?.token ?? Deno.env.get("IG_ACCESS_TOKEN") ?? "";
-  if (!token) {
-    throw new Erro(503, "Conta do Instagram ainda não conectada: falta configurar o token (IG_ACCESS_TOKEN) no Supabase.");
-  }
-  // Token de longa duração vale 60 dias; renova automaticamente a cada 7 dias de uso.
+  if (!token) throw new Erro(503, "Conta do Instagram ainda não conectada: falta configurar o token (IG_ACCESS_TOKEN) no Supabase.");
   const idade = data ? Date.now() - Date.parse(data.atualizado_em) : Infinity;
   if (idade > 7 * 864e5) {
     try {
@@ -70,7 +82,7 @@ async function obterToken(): Promise<string> {
 
 function extrairShortcode(link: string): string {
   const m = link.match(/instagram\.com\/(?:[A-Za-z0-9._]+\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)/);
-  if (!m) throw new Erro(400, "Link inválido. Use o link da publicação, ex.: https://www.instagram.com/p/XXXXXXXX/");
+  if (!m) throw new Erro(400, "Link inválido. Use o link da publicação, ex.: https://www.instagram.com/reel/XXXXXXXX/");
   return m[1];
 }
 
@@ -85,7 +97,6 @@ async function coletar(link: string, respostas: boolean) {
   const tk = encodeURIComponent(await obterToken());
   const eu = await ig(`${IG}/me?fields=id,username&access_token=${tk}`);
 
-  // Localiza a publicação entre as mídias da própria conta
   let media: any = null;
   let next: string | null = `${IG}/me/media?fields=id,shortcode,permalink,timestamp,comments_count,caption&limit=100&access_token=${tk}`;
   for (let p = 0; p < 60 && next && !media; p++) {
@@ -95,7 +106,6 @@ async function coletar(link: string, respostas: boolean) {
   }
   if (!media) throw new Erro(404, `Publicação não encontrada na conta @${eu.username}. O link precisa ser de uma publicação desta conta.`);
 
-  // Lê todos os comentários (paginação completa) e, se pedido, as respostas
   const out: Comentario[] = [];
   next = `${IG}/${media.id}/comments?fields=id,username,text,timestamp&limit=50&access_token=${tk}`;
   let paginas = 0;
@@ -126,41 +136,111 @@ async function coletar(link: string, respostas: boolean) {
   }).select("id, coletado_em").single();
   if (error) throw new Erro(500, "Falha ao registrar a coleta: " + error.message);
 
+  const { count: anteriores } = await sb.from("sorteio_resultados").select("id", { count: "exact", head: true }).eq("shortcode", sc);
   return {
     coleta_id: ins.id, coletado_em: ins.coletado_em, conta: eu.username,
     media: { id: media.id, permalink: media.permalink, timestamp: media.timestamp, comments_count: media.comments_count ?? null, legenda: (media.caption ?? "").slice(0, 200) },
-    inclui_respostas: respostas, total: out.length, hash, comentarios: out,
+    inclui_respostas: respostas, total: out.length, hash, sorteios_anteriores: anteriores ?? 0, comentarios: out,
   };
 }
+
+// ---- mesmo algoritmo da ferramenta (verificável por qualquer pessoa) ----
+export function listaElegivel(dados: Comentario[], conta: string): string[] {
+  const s = new Set<string>();
+  const dono = conta.toLowerCase();
+  for (const c of dados) {
+    const u = String(c.username ?? "").trim().replace(/^@+/, "").toLowerCase();
+    if (u && u !== dono) s.add(u);
+  }
+  return [...s].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+async function sortearIndices(lista: string[], semente: string, k: number): Promise<string[]> {
+  const N = lista.length; const DOIS256 = 1n << 256n; let c = 0;
+  async function rnd(m: number) {
+    const M = BigInt(m), lim = DOIS256 - (DOIS256 % M);
+    for (;;) { const h = BigInt("0x" + await sha256(`${semente}:${c}`)); c++; if (h < lim) return Number(h % M); }
+  }
+  const a = new Map<number, number>(), out: string[] = [];
+  for (let i = 0; i < k; i++) {
+    const j = i + await rnd(N - i);
+    const ai = a.has(i) ? a.get(i)! : i, aj = a.has(j) ? a.get(j)! : j;
+    a.set(i, aj); a.set(j, ai); out.push(lista[aj]);
+  }
+  return out;
+}
+
+async function sortear(coletaId: string, suplentes: number) {
+  const { data: existente } = await sb.from("sorteio_resultados").select("*").eq("coleta_id", coletaId).maybeSingle();
+  if (existente) return { ...existente, ja_existia: true };
+  const { data: col } = await sb.from("sorteio_coletas").select("id, conta, permalink, shortcode, dados").eq("id", coletaId).maybeSingle();
+  if (!col) throw new Erro(404, "Coleta não encontrada.");
+  const lista = listaElegivel(col.dados as Comentario[], col.conta);
+  if (!lista.length) throw new Erro(400, "Nenhum participante nesta publicação.");
+  const listaHash = await sha256(lista.join("\n"));
+  const semente = hexAleatorio(32);
+  const sementeFinal = await sha256(`${listaHash}|${semente}|${col.id}`);
+  const k = Math.min(lista.length, 1 + Math.max(0, Math.min(20, suplentes)));
+  const resultado = await sortearIndices(lista, sementeFinal, k);
+  const { count } = await sb.from("sorteio_resultados").select("id", { count: "exact", head: true }).eq("shortcode", col.shortcode);
+  const { data: ins, error } = await sb.from("sorteio_resultados").insert({
+    coleta_id: col.id, permalink: col.permalink, shortcode: col.shortcode, sorteio_numero: (count ?? 0) + 1,
+    total_participantes: lista.length, participantes: lista, lista_hash: listaHash, semente,
+    semente_final: sementeFinal, quantidade: k, resultado, algoritmo: ALG,
+  }).select("*").single();
+  if (error) {
+    const { data: corrida } = await sb.from("sorteio_resultados").select("*").eq("coleta_id", coletaId).maybeSingle();
+    if (corrida) return { ...corrida, ja_existia: true };
+    throw new Erro(500, "Falha ao registrar o sorteio: " + error.message);
+  }
+  return { ...ins, ja_existia: false };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req: Request) => {
   const h = { ...cors(req), "Content-Type": "application/json; charset=utf-8" };
   if (req.method === "OPTIONS") return new Response(null, { headers: h });
   try {
     if (req.method !== "GET") throw new Erro(405, "Método não permitido.");
-    const u = new URL(req.url);
+    const q = new URL(req.url).searchParams;
     let body: unknown;
-    if (u.searchParams.get("acao") === "status") {
+    if (q.get("acao") === "status") {
       const tk = encodeURIComponent(await obterToken());
       const eu = await ig(`${IG}/me?fields=id,username&access_token=${tk}`);
       body = { conectado: true, conta: eu.username };
-    } else if (u.searchParams.get("coleta")) {
-      const id = u.searchParams.get("coleta")!;
-      if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Erro(400, "Identificador de coleta inválido.");
+    } else if (q.get("coleta")) {
+      const id = q.get("coleta")!;
+      if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
       const { data } = await sb.from("sorteio_coletas")
         .select("id, coletado_em, conta, permalink, media_id, comments_count_instagram, total_coletado, inclui_respostas, hash, dados")
         .eq("id", id).maybeSingle();
       if (!data) throw new Erro(404, "Coleta não encontrada.");
       body = data;
-    } else if (u.searchParams.get("url")) {
-      body = await coletar(u.searchParams.get("url")!, u.searchParams.get("respostas") !== "0");
+    } else if (q.get("resultado")) {
+      const id = q.get("resultado")!;
+      if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
+      const { data } = await sb.from("sorteio_resultados").select("*").or(`id.eq.${id},coleta_id.eq.${id}`).maybeSingle();
+      if (!data) throw new Erro(404, "Sorteio não encontrado.");
+      body = data;
+    } else if (q.get("historico")) {
+      const { data } = await sb.from("sorteio_resultados")
+        .select("id, realizado_em, coleta_id, permalink, sorteio_numero, total_participantes, resultado")
+        .order("realizado_em", { ascending: false }).limit(30);
+      body = data ?? [];
+    } else if (q.get("url")) {
+      await exigirOperador(req);
+      body = await coletar(q.get("url")!, q.get("respostas") !== "0");
+    } else if (q.get("sortear")) {
+      await exigirOperador(req);
+      const id = q.get("sortear")!;
+      if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
+      body = await sortear(id, parseInt(q.get("suplentes") ?? "5") || 0);
     } else {
-      throw new Erro(400, "Informe ?url=<link da publicação>.");
+      throw new Erro(400, "Requisição inválida.");
     }
     return new Response(JSON.stringify(body), { headers: h });
   } catch (e) {
     const st = e instanceof Erro ? e.status : 500;
-    const msg = e instanceof Error ? e.message : String(e);
-    return new Response(JSON.stringify({ erro: msg }), { status: st, headers: h });
+    return new Response(JSON.stringify({ erro: e instanceof Error ? e.message : String(e) }), { status: st, headers: h });
   }
 });

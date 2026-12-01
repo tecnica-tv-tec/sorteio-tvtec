@@ -39,6 +39,21 @@ header .wrap{display:flex;gap:16px;align-items:center;justify-content:space-betw
 .hero-txt li{margin:4px 0}
 .kicker{color:var(--red);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:12px}
 @media (max-width:700px){.hero{grid-template-columns:1fr}.hero img{min-height:0;height:300px}}
+#simples{margin-top:16px}
+.passo{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+.passo:last-child{border-bottom:0}
+.passo.off{opacity:.4;pointer-events:none}
+.passo .num{flex:0 0 34px;height:34px;border-radius:50%;background:var(--red);color:var(--red-ink);display:flex;align-items:center;justify-content:center;font-weight:800}
+.passo .pc{flex:1;min-width:0}
+.passo h2{font-size:18px;margin:4px 0 10px}
+.linha2{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.linha2>div{flex:1;min-width:180px}
+.linha2 .btn{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;max-height:240px;overflow:auto;margin:10px 0;padding:2px}
+.chips a{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;color:var(--ink);text-decoration:none;background:var(--bg)}
+.chips a:hover{border-color:var(--red)}
+details.avancado{margin:8px 0 16px}
+details.avancado>summary{cursor:pointer;color:var(--muted);padding:10px 0;font-size:14px}
 .igbox{border:2px solid var(--red);border-radius:10px;padding:4px 16px 16px;margin-bottom:12px;background:var(--soft)}
 label.chk{display:flex;gap:8px;align-items:center;font-weight:500}
 details summary{cursor:pointer;color:var(--muted);font-size:14px;margin:8px 0}
@@ -121,6 +136,57 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
       <p class="hint">Resultado 100% auditável: qualquer pessoa pode conferir na aba “Verificar sorteio”.</p>
     </div>
   </section>
+
+  <!-- ===== SORTEIO SIMPLES ===== -->
+  <section class="card" id="simples">
+    <div class="passo">
+      <span class="num">1</span>
+      <div class="pc">
+        <h2>Cole o link da publicação do sorteio</h2>
+        <input id="rLink" type="text" placeholder="https://www.instagram.com/reel/XXXXXXXXX/?utm_source=ig_web_copy_link">
+        <div class="linha2">
+          <div><label for="rPin">Senha do operador</label><input id="rPin" type="password" autocomplete="off"></div>
+          <button class="btn" id="rBuscar">Buscar participantes</button>
+        </div>
+        <div id="rMsg1"></div>
+      </div>
+    </div>
+    <div class="passo off" id="rPasso2">
+      <span class="num">2</span>
+      <div class="pc">
+        <h2>Participantes: <span id="rTotal">—</span></h2>
+        <p class="hint" id="rInfo">Somente quem comentou nesta publicação. Cada perfil conta uma vez; o perfil da emissora não participa.</p>
+        <input id="rBusca" type="text" placeholder="Conferir um @ na lista">
+        <div class="chips" id="rLista"></div>
+        <button class="btn" id="rSortear" disabled>Sortear ganhador</button>
+        <div id="rMsg2"></div>
+      </div>
+    </div>
+    <div class="passo off" id="rPasso3">
+      <span class="num">3</span>
+      <div class="pc">
+        <h2>Resultado</h2>
+        <div class="stage" style="margin-top:8px">
+          <div class="lbl" id="rLbl">Aguardando</div>
+          <div class="name" id="rNome">—</div>
+          <div class="hint" id="rSub"></div>
+        </div>
+        <div id="rSuplentes"></div>
+        <div id="rVerif"></div>
+        <button class="btn ghost hidden" id="rCopiar">Copiar link de verificação</button>
+        <button class="btn ghost hidden" id="rNovo">Novo sorteio</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Sorteios realizados</h2>
+    <p class="sub">Todos os sorteios ficam registrados publicamente e não podem ser apagados.</p>
+    <div class="tablewrap"><table><thead><tr><th>Data</th><th>Publicação</th><th>Participantes</th><th>Ganhador</th><th></th></tr></thead><tbody id="rHist"><tr><td colspan="5">Carregando…</td></tr></tbody></table></div>
+  </section>
+
+  <details class="avancado">
+  <summary>Modo avançado (importação manual, semente da Loteria, auditoria detalhada)</summary>
   <nav id="nav">
     <button data-tab="regras" class="on">1. Regras</button>
     <button data-tab="participantes">2. Participantes</button>
@@ -286,6 +352,7 @@ print(out)  # deve ser igual a r["resultado"]</pre>
     <h3>Sobre a coleta de comentários e seguidores</h3>
     <p class="hint">Os comentários são lidos pela <b>API oficial do Instagram</b>, autorizada pela própria conta da emissora — sem sites de terceiros. Cada leitura vira uma <b>coleta imutável</b> no servidor da TVTEC (não pode ser alterada nem apagada), com data, hora, total de comentários e hash. A verificação confere que a lista sorteada é exatamente “quem comentou na coleta oficial, menos as exclusões registradas com motivo”. Se o ganhador não seguir o perfil, a desclassificação também fica registrada. A importação manual continua disponível como plano B.</p>
   </section>
+  </details>
 </main>
 
 <div id="certificado"></div>
@@ -735,6 +802,138 @@ $("bVerif").onclick = () => {
   };
   rd.readAsText(f, "utf-8");
 };
+
+/* ================= SORTEIO SIMPLES (link → participantes → ganhador) ================= */
+const R = { coleta:null, lista:[], res:null };
+function rMsg(el, html, tipo=""){ $(el).innerHTML = html ? `<div class="alert ${tipo}">${html}</div>` : ""; }
+async function apiIG(params, operador=false){
+  const h = operador ? { "x-sorteio-pin": $("rPin").value } : {};
+  const r = await fetch(`${API_IG}?${new URLSearchParams(params)}`, { headers: h });
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(j.erro || `Falha na comunicação (HTTP ${r.status}).`);
+  return j;
+}
+function listaElegivelIG(dados, conta){
+  const s = new Set(), dono = String(conta).toLowerCase();
+  for(const c of dados){ const u = String(c.username||"").trim().replace(/^@+/,"").toLowerCase(); if(u && u !== dono) s.add(u); }
+  return [...s].sort((a,b) => a < b ? -1 : a > b ? 1 : 0);
+}
+function rRenderLista(){
+  const q = normUser($("rBusca").value);
+  const L = q ? R.lista.filter(u => u.includes(q)) : R.lista;
+  const MAX = 600;
+  $("rLista").innerHTML = L.slice(0,MAX).map(u => `<a href="https://www.instagram.com/${esc(u)}/" target="_blank" rel="noopener">@${esc(u)}</a>`).join("")
+    + (L.length > MAX ? `<span class="hint">… e mais ${(L.length-MAX).toLocaleString("pt-BR")} (use a busca)</span>` : "")
+    + (q && !L.length ? `<span class="hint">@${esc(q)} não está na lista.</span>` : "");
+}
+async function rBuscar(){
+  const link = $("rLink").value.trim();
+  if(!RE_LINK_IG.test(link)){ rMsg("rMsg1", "Cole o link de uma publicação do Instagram (post ou reel)."); return; }
+  if(!$("rPin").value){ rMsg("rMsg1", "Digite a senha do operador."); return; }
+  $("rBuscar").disabled = true; $("rPasso2").classList.add("off"); $("rPasso3").classList.add("off");
+  R.coleta = null; R.res = null; R.lista = [];
+  rMsg("rMsg1", "Lendo os comentários no Instagram… publicações com muitos comentários podem levar alguns minutos.");
+  try{
+    const j = await apiIG({ url: link, respostas: 1 }, true);
+    if(await sha256(JSON.stringify(j.comentarios)) !== j.hash) throw new Error("Conferência da coleta falhou. Tente novamente.");
+    R.coleta = j; R.lista = listaElegivelIG(j.comentarios, j.conta);
+    const f = n => Number(n).toLocaleString("pt-BR");
+    rMsg("rMsg1", `Publicação encontrada na conta @${esc(j.conta)}. ${f(j.total)} comentários lidos em ${new Date(j.coletado_em).toLocaleString("pt-BR")}.`, "ok");
+    $("rTotal").textContent = `${f(R.lista.length)} perfis`;
+    const avisos = [];
+    if(j.media.comments_count != null && j.media.comments_count !== j.total) avisos.push(`O Instagram informa ${f(j.media.comments_count)} comentários; foram lidos ${f(j.total)} (comentários ocultos ou filtrados como spam não aparecem para nenhum app).`);
+    if(j.sorteios_anteriores) avisos.push(`Esta publicação já teve ${j.sorteios_anteriores} sorteio(s) registrado(s). Um novo sorteio também ficará público.`);
+    $("rInfo").innerHTML = `Somente quem comentou nesta publicação. Cada perfil conta uma vez; @${esc(j.conta)} não participa.` + (avisos.length ? `<br><b>Atenção:</b> ${avisos.map(esc).join("<br>")}` : "");
+    $("rBusca").value = ""; rRenderLista();
+    $("rPasso2").classList.remove("off"); $("rSortear").disabled = !R.lista.length; rMsg("rMsg2","");
+  }catch(e){ rMsg("rMsg1", esc(e.message || String(e))); }
+  finally{ $("rBuscar").disabled = false; }
+}
+function rAnimar(final, lista){
+  return new Promise(ok => {
+    const dur = 3500, t0 = performance.now();
+    $("rLbl").textContent = "Sorteando…"; $("rSub").textContent = "";
+    (function tick(t){
+      const p = (t - t0)/dur;
+      if(p >= 1){ $("rNome").textContent = "@" + final; return ok(); }
+      $("rNome").textContent = "@" + lista[Math.floor(Math.random()*lista.length)];
+      setTimeout(() => requestAnimationFrame(tick), 40 + p*p*260);
+    })(t0);
+  });
+}
+async function rSortear(){
+  if(!R.coleta) return;
+  if(!confirm(`Sortear entre ${R.lista.length.toLocaleString("pt-BR")} participantes? O resultado fica registrado e não pode ser refeito.`)) return;
+  $("rSortear").disabled = true; $("rBuscar").disabled = true;
+  try{
+    const res = await apiIG({ sortear: R.coleta.coleta_id, suplentes: 5 }, true);
+    R.res = res;
+    $("rPasso3").classList.remove("off");
+    $("rPasso3").scrollIntoView({ behavior:"smooth", block:"center" });
+    await rAnimar(res.resultado[0], res.participantes);
+    rMostrar(res);
+    rHistorico();
+  }catch(e){ rMsg("rMsg2", esc(e.message || String(e))); $("rSortear").disabled = false; }
+  finally{ $("rBuscar").disabled = false; }
+}
+function rMostrar(res){
+  $("rPasso3").classList.remove("off");
+  $("rLbl").textContent = "Ganhador(a)";
+  $("rNome").innerHTML = `<a href="https://www.instagram.com/${esc(res.resultado[0])}/" target="_blank" rel="noopener" style="color:inherit">@${esc(res.resultado[0])}</a>`;
+  $("rSub").textContent = `Sorteado entre ${Number(res.total_participantes).toLocaleString("pt-BR")} participantes em ${new Date(res.realizado_em).toLocaleString("pt-BR")} · código ${res.id}`;
+  $("rSuplentes").innerHTML = res.resultado.length > 1 ? `<p class="hint" style="margin-top:10px">Se o ganhador não cumprir as regras (ex.: não seguir @tvtecjundiai), assume o próximo suplente, nesta ordem:</p><ol>${res.resultado.slice(1).map(u => `<li><a href="https://www.instagram.com/${esc(u)}/" target="_blank" rel="noopener">@${esc(u)}</a></li>`).join("")}</ol>` : "";
+  $("rCopiar").classList.remove("hidden"); $("rNovo").classList.remove("hidden");
+  rVerificar(res.id);
+}
+async function rVerificar(id){
+  $("rVerif").innerHTML = `<p class="hint">Verificando o resultado…</p>`;
+  const out = []; const ok = (c,t) => out.push({c:!!c,t});
+  try{
+    const res = await apiIG({ resultado:id });
+    const col = await apiIG({ coleta:res.coleta_id });
+    ok(await sha256(JSON.stringify(col.dados)) === col.hash, `Coleta oficial íntegra (${Number(col.total_coletado).toLocaleString("pt-BR")} comentários de @${col.conta})`);
+    const lista = listaElegivelIG(col.dados, col.conta);
+    ok(JSON.stringify(lista) === JSON.stringify(res.participantes), "Participantes = exatamente quem comentou na publicação");
+    ok(await sha256(lista.join("\n")) === res.lista_hash, "Hash da lista de participantes confere");
+    const sf = await sha256(`${res.lista_hash}|${res.semente}|${res.coleta_id}`);
+    ok(sf === res.semente_final, "Semente do sorteio confere");
+    const refeito = await sortearIndices(lista, sf, res.quantidade);
+    ok(JSON.stringify(refeito) === JSON.stringify(res.resultado), "Sorteio refeito neste navegador deu o mesmo resultado");
+    const tudo = out.every(x => x.c);
+    $("rVerif").innerHTML = `<div class="alert ${tudo?"ok":""}"><b>${tudo?"Resultado verificado: o sorteio foi neutro e pode ser conferido por qualquer pessoa.":"Atenção: a verificação encontrou divergências."}</b>${out.map(x=>`<div class="check"><span class="${x.c?"y":"n"}">${x.c?"✓":"✗"}</span> ${esc(x.t)}</div>`).join("")}</div>`;
+    return { res, tudo };
+  }catch(e){ $("rVerif").innerHTML = `<div class="alert">Não foi possível verificar agora: ${esc(e.message||e)}</div>`; }
+}
+async function rHistorico(){
+  try{
+    const h = await apiIG({ historico:1 });
+    $("rHist").innerHTML = h.length ? h.map(x => `<tr><td>${new Date(x.realizado_em).toLocaleString("pt-BR")}</td><td><a href="${esc(x.permalink)}" target="_blank" rel="noopener">ver post</a>${x.sorteio_numero>1?` <span class="tag pend">${x.sorteio_numero}º sorteio</span>`:""}</td><td>${Number(x.total_participantes).toLocaleString("pt-BR")}</td><td><b>@${esc(x.resultado[0])}</b></td><td><a href="?verificar=${x.id}">verificar</a></td></tr>`).join("") : `<tr><td colspan="5">Nenhum sorteio realizado ainda.</td></tr>`;
+  }catch(e){ $("rHist").innerHTML = `<tr><td colspan="5">Não foi possível carregar o histórico.</td></tr>`; }
+}
+$("rBuscar").onclick = rBuscar;
+$("rSortear").onclick = rSortear;
+$("rBusca").oninput = rRenderLista;
+$("rLink").addEventListener("keydown", e => { if(e.key === "Enter") rBuscar(); });
+$("rCopiar").onclick = async () => {
+  const u = `${location.origin}${location.pathname}?verificar=${R.res.id}`;
+  try{ await navigator.clipboard.writeText(u); alert("Link de verificação copiado:\n" + u); }catch(e){ prompt("Copie o link:", u); }
+};
+$("rNovo").onclick = () => { R.coleta = null; R.res = null; R.lista = []; $("rLink").value = ""; rMsg("rMsg1",""); rMsg("rMsg2","");
+  $("rPasso2").classList.add("off"); $("rPasso3").classList.add("off"); $("rNome").textContent = "—"; $("rLbl").textContent = "Aguardando"; $("rSub").textContent = "";
+  $("rSuplentes").innerHTML = ""; $("rVerif").innerHTML = ""; $("rCopiar").classList.add("hidden"); $("rNovo").classList.add("hidden"); window.scrollTo({top:0,behavior:"smooth"}); };
+(async () => {
+  rHistorico();
+  const v = new URLSearchParams(location.search).get("verificar");
+  if(v){
+    try{
+      const res = await apiIG({ resultado:v }); R.res = res;
+      $("rLink").value = res.permalink; $("rTotal").textContent = `${Number(res.total_participantes).toLocaleString("pt-BR")} perfis`;
+      R.lista = res.participantes; rRenderLista(); $("rPasso2").classList.remove("off"); $("rSortear").disabled = true;
+      $("rInfo").textContent = "Participantes registrados deste sorteio (somente leitura).";
+      rMostrar(res); $("rPasso3").scrollIntoView({ block:"center" });
+    }catch(e){ rMsg("rMsg1", "Sorteio não encontrado: " + esc(e.message||e)); }
+  }
+})();
 
 /* ---------- init ---------- */
 $("algVer").textContent = ALG;
