@@ -39,6 +39,8 @@ header .wrap{display:flex;gap:16px;align-items:center;justify-content:space-betw
 .hero-txt li{margin:4px 0}
 .kicker{color:var(--red);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:12px}
 @media (max-width:700px){.hero{grid-template-columns:1fr}.hero img{min-height:0;height:300px}}
+.comentario{margin:12px 0}
+.comentario blockquote{margin:6px 0;padding:10px 14px;border-left:4px solid var(--red);background:var(--bg);border-radius:6px;white-space:pre-wrap;word-break:break-word}
 #simples{margin-top:16px}
 .passo{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
 .passo:last-child{border-bottom:0}
@@ -179,6 +181,8 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
           <div class="name" id="rNome">—</div>
           <div class="hint" id="rSub"></div>
         </div>
+        <div id="rComentario"></div>
+        <div id="rSegue"></div>
         <div id="rSuplentes"></div>
         <div id="rVerif"></div>
         <button class="btn ghost hidden" id="rCopiar">Copiar link de verificação</button>
@@ -934,6 +938,30 @@ function rMostrar(res){
   $("rSuplentes").innerHTML = res.resultado.length > 1 ? `<p class="hint" style="margin-top:10px">Se o ganhador não cumprir as regras (ex.: não seguir @tvtecjundiai), assume o próximo suplente, nesta ordem:</p><ol>${res.resultado.slice(1).map(u => `<li><a href="https://www.instagram.com/${esc(u)}/" target="_blank" rel="noopener">@${esc(u)}</a></li>`).join("")}</ol>` : "";
   $("rCopiar").classList.remove("hidden"); $("rNovo").classList.remove("hidden");
   rVerificar(res.id);
+  rDetalhes(res);
+}
+async function rDetalhes(res){
+  const ganhador = res.resultado[0];
+  $("rComentario").innerHTML = ""; $("rSegue").innerHTML = "";
+  const conta = (R.coleta && R.coleta.conta) || S.config.perfil || "tvtecjundiai";
+  let dados = (R.coleta && R.coleta.coleta_id === res.coleta_id) ? R.coleta.comentarios : null;
+  if(!dados){ try{ dados = (await apiIG({ coleta: res.coleta_id })).dados; }catch(e){ dados = null; } }
+  if(dados){
+    const meus = dados.filter(c => String(c.username||"").toLowerCase() === ganhador);
+    if(meus.length){
+      $("rComentario").innerHTML = `<div class="comentario"><div class="hint">${meus.length > 1 ? "Comentários" : "Comentário"} de @${esc(ganhador)} na publicação:</div>` +
+        meus.map(c => `<blockquote>${c.text ? esc(c.text) : "<i>(comentário sem texto, só emojis ou imagem)</i>"}${c.resposta ? ` <span class="tag pend">resposta</span>` : ""}${c.timestamp ? `<div class="hint">${esc(new Date(c.timestamp).toLocaleString("pt-BR"))}</div>` : ""}</blockquote>`).join("") + "</div>";
+    }
+  }
+  if(!$("rPin").value) return;
+  $("rSegue").innerHTML = `<div class="alert">Verificando se @${esc(ganhador)} segue @${esc(conta)}…</div>`;
+  const perfilLink = `<a href="https://www.instagram.com/${esc(ganhador)}/" target="_blank" rel="noopener">abrir o perfil de @${esc(ganhador)}</a>`;
+  try{
+    const r = await apiIG({ seguir: res.coleta_id, usuario: ganhador }, true);
+    if(r.seguindo === true) $("rSegue").innerHTML = `<div class="alert ok"><b>✓ @${esc(ganhador)} segue @${esc(conta)}.</b> Confirmado pelo Instagram.</div>`;
+    else if(r.seguindo === false) $("rSegue").innerHTML = `<div class="alert"><b>✗ @${esc(ganhador)} NÃO segue @${esc(conta)}.</b> Pela regra, deve ser desclassificado e um novo sorteio deve ser feito (novo registro público).</div>`;
+    else $("rSegue").innerHTML = `<div class="alert"><b>Não foi possível confirmar automaticamente se @${esc(ganhador)} segue @${esc(conta)}.</b><br>${esc(r.motivo || "")}<br>Confira manualmente: ${perfilLink} e veja se aparece “Seguindo”, ou na lista de seguidores de @${esc(conta)}.</div>`;
+  }catch(e){ $("rSegue").innerHTML = `<div class="alert">Não foi possível verificar agora (${esc(e.message||e)}). Confira manualmente: ${perfilLink}.</div>`; }
 }
 async function rVerificar(id){
   $("rVerif").innerHTML = `<p class="hint">Verificando o resultado…</p>`;
@@ -970,7 +998,7 @@ $("rCopiar").onclick = async () => {
 };
 $("rNovo").onclick = () => { R.coleta = null; R.res = null; R.lista = []; $("rLink").value = ""; rMsg("rMsg1",""); rMsg("rMsg2","");
   $("rPasso2").classList.add("off"); $("rPasso3").classList.add("off"); $("rNome").textContent = "—"; $("rLbl").textContent = "Aguardando"; $("rSub").textContent = "";
-  $("rSuplentes").innerHTML = ""; $("rVerif").innerHTML = ""; $("rCopiar").classList.add("hidden"); $("rNovo").classList.add("hidden"); window.scrollTo({top:0,behavior:"smooth"}); };
+  $("rSuplentes").innerHTML = ""; $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rVerif").innerHTML = ""; $("rCopiar").classList.add("hidden"); $("rNovo").classList.add("hidden"); window.scrollTo({top:0,behavior:"smooth"}); };
 (async () => {
   rHistorico();
   const v = new URLSearchParams(location.search).get("verificar");

@@ -6,6 +6,7 @@
 //   GET ?url=<link da publicação>&respostas=1|0   -> coleta os comentários
 //   POST ?importar=1 {permalink, conta, comentarios:[{username,text}]} -> registra lista colada
 //   GET ?sortear=<coleta_id>&suplentes=5           -> sorteia (uma única vez por coleta)
+//   GET ?seguir=<coleta_id>&usuario=<perfil>       -> o perfil segue a conta? (quando a Meta permitir)
 // Público:
 //   GET ?acao=status        -> conta conectada?
 //   GET ?coleta=<id>        -> coleta completa (para verificação)
@@ -187,6 +188,48 @@ async function importar(corpo: any) {
   };
 }
 
+// Verifica se o autor de um comentário segue a conta (campo is_user_follow_business da Meta).
+// A Meta só responde em alguns casos; quando não der, devolve seguindo:null com o motivo.
+async function verificarSeguidor(coletaId: string, usuario: string) {
+  const u = usuario.replace(/^@+/, "").toLowerCase();
+  if (!/^[a-z0-9._]{1,30}$/.test(u)) throw new Erro(400, "Usuário inválido.");
+  const { data: col } = await sb.from("sorteio_coletas").select("media_id, fonte").eq("id", coletaId).maybeSingle();
+  if (!col) throw new Erro(404, "Coleta não encontrada.");
+  if (col.fonte === "colagem") return { usuario: u, seguindo: null, motivo: "A lista foi colada manualmente; a verificação automática só funciona com a leitura pela API." };
+  const token = await obterToken(); const A = apiDe(token); const tk = encodeURIComponent(token);
+  try {
+    let igsid: string | null = null;
+    let next: string | null = `${A.base}/${col.media_id}/comments?fields=username,from&limit=50&access_token=${tk}`;
+    for (let p = 0; p < 500 && next && !igsid; p++) {
+      const j = await ig(next);
+      for (const c of j.data ?? []) {
+        if (String(c.username ?? "").toLowerCase() === u && c.from?.id) { igsid = c.from.id; break; }
+      }
+      next = j.paging?.next ?? null;
+    }
+    if (!igsid) {
+      const ids: string[] = [];
+      let n2: string | null = `${A.base}/${col.media_id}/comments?fields=id&limit=50&access_token=${tk}`;
+      for (let p = 0; p < 100 && n2 && ids.length < 300; p++) { const j = await ig(n2); for (const c of j.data ?? []) ids.push(c.id); n2 = j.paging?.next ?? null; }
+      for (const id of ids) {
+        if (igsid) break;
+        let rn: string | null = `${A.base}/${id}/replies?fields=username,from&limit=50&access_token=${tk}`;
+        while (rn && !igsid) {
+          const rj = await ig(rn);
+          for (const r of rj.data ?? []) if (String(r.username ?? "").toLowerCase() === u && r.from?.id) { igsid = r.from.id; break; }
+          rn = rj.paging?.next ?? null;
+        }
+      }
+    }
+    if (!igsid) return { usuario: u, seguindo: null, motivo: "O Instagram não informou o identificador deste usuário." };
+    const perfil = await ig(`${A.base}/${igsid}?fields=username,is_user_follow_business&access_token=${tk}`);
+    if (typeof perfil.is_user_follow_business === "boolean") return { usuario: u, seguindo: perfil.is_user_follow_business };
+    return { usuario: u, seguindo: null, motivo: "O Instagram não informou se este usuário segue a conta." };
+  } catch (e) {
+    return { usuario: u, seguindo: null, motivo: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 // ---- mesmo algoritmo da ferramenta (verificável por qualquer pessoa) ----
 export function listaElegivel(dados: Comentario[], conta: string): string[] {
   const s = new Set<string>();
@@ -257,6 +300,11 @@ Deno.serve(async (req: Request) => {
       const A = apiDe(token);
       const eu = await ig(`${A.base}/${A.id}?fields=id,username&access_token=${encodeURIComponent(token)}`);
       body = { conectado: true, conta: eu.username };
+    } else if (q.get("seguir")) {
+      await exigirOperador(req);
+      const id = q.get("seguir")!;
+      if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
+      body = await verificarSeguidor(id, q.get("usuario") ?? "");
     } else if (q.get("coleta")) {
       const id = q.get("coleta")!;
       if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
