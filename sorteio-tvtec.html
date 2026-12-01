@@ -214,11 +214,11 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
       <div><label for="cPremio">Prêmio</label><input id="cPremio" type="text"></div>
       <div><label for="cPost">Link da publicação</label><input id="cPost" type="text" placeholder="https://www.instagram.com/p/..."></div>
       <div><label for="cData">Data/hora prevista do sorteio</label><input id="cData" type="datetime-local"></div>
-      <div><label for="cSuplentes">Quantidade de suplentes</label><input id="cSuplentes" type="number" min="0" max="50" value="5"></div>
+      <div><label for="cSuplentes">Quantidade de suplentes</label><input id="cSuplentes" type="number" min="0" max="50" value="0"></div>
     </div>
     <label for="cSeguir">Como comprovar que a pessoa segue o perfil</label>
     <select id="cSeguir">
-      <option value="conferencia">Conferir o ganhador na hora (não segue → desclassificado, assume o próximo suplente)</option>
+      <option value="conferencia">Conferir o ganhador na hora (não segue → desclassificado; novo sorteio)</option>
       <option value="lista">Cruzar com a lista de seguidores exportada (só entra quem estiver nela)</option>
     </select>
     <label for="cRegras">Regulamento (texto livre)</label>
@@ -326,7 +326,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
       <li><b>Lista</b> importada, limpa (duplicados removidos, 1 chance por pessoa) e ordenada por código de caracteres — ordem neutra, sem relação com horário do comentário ou popularidade.</li>
       <li><b>Congelamento</b>: o sistema calcula o SHA-256 da lista e gera um segredo aleatório (gerador criptográfico do navegador). Só o hash do segredo é exibido — é o “envelope lacrado”.</li>
       <li><b>Semente pública</b>: um número que ninguém conhece no momento do congelamento (ex.: Loteria Federal futura).</li>
-      <li><b>Sorteio</b>: <code>semente = SHA256(hashLista | segredo | sementePública)</code>. A partir dela são gerados números com SHA-256 e amostragem por rejeição (sem viés de módulo), aplicados num embaralhamento Fisher–Yates parcial. O ganhador e os suplentes saem dessa ordem.</li>
+      <li><b>Sorteio</b>: <code>semente = SHA256(hashLista | segredo | sementePública)</code>. A partir dela são gerados números com SHA-256 e amostragem por rejeição (sem viés de módulo), aplicados num embaralhamento Fisher–Yates parcial. O ganhador sai dessa ordem (suplentes são opcionais no modo avançado).</li>
       <li><b>Relatório</b>: tudo é exportado — lista, segredo revelado, semente, resultado e log encadeado.</li>
     </ol>
     <h3>Garantias</h3>
@@ -386,8 +386,8 @@ function novoEstado(){
     criadoEm: new Date().toISOString(),
     config: { titulo:"Sorteio Camiseta Paulista FC – 30 anos TVTEC", perfil:"tvtecjundiai",
       premio:"1 camiseta oficial do Paulista Futebol Clube com o logotipo da TVTEC (edição 30 anos)",
-      post:"", data:"", suplentes:5, seguir:"conferencia",
-      regras:"Para participar: 1) seguir o perfil @tvtecjundiai; 2) comentar na publicação oficial do sorteio. Cada pessoa tem 1 chance, independente do número de comentários. Perfis falsos, de sorteio ou de funcionários da emissora não participam. O ganhador será contatado pelo perfil oficial e terá 7 dias para responder; caso contrário, assume o próximo suplente." },
+      post:"", data:"", suplentes:0, seguir:"conferencia",
+      regras:"Para participar: 1) seguir o perfil @tvtecjundiai; 2) comentar na publicação oficial do sorteio. Cada pessoa tem 1 chance, independente do número de comentários. Perfis falsos, de sorteio ou de funcionários da emissora não participam. O ganhador será contatado pelo perfil oficial e terá 7 dias para responder; caso contrário, será feito um novo sorteio." },
     raw: { comentarios:"", seguidores:"", excluir:"" },
     proc: null,           // resultado do processamento (antes de congelar)
     coleta: null,         // coleta oficial do Instagram (id, hash, data)
@@ -885,9 +885,10 @@ async function rBuscar(){
     if(await sha256(JSON.stringify(j.comentarios)) !== j.hash) throw new Error("Conferência da coleta falhou. Tente novamente.");
     R.coleta = j; R.lista = listaElegivelIG(j.comentarios, j.conta);
     const f = n => Number(n).toLocaleString("pt-BR");
+    const proprios = j.comentarios.filter(c => String(c.username||"").toLowerCase() === String(j.conta).toLowerCase()).length;
     rMsg("rMsg1", j.fonte === "colagem"
       ? `${f(j.total)} comentários identificados no texto colado e registrados em ${new Date(j.coletado_em).toLocaleString("pt-BR")}.`
-      : `Publicação encontrada na conta @${esc(j.conta)}. ${f(j.total)} comentários lidos em ${new Date(j.coletado_em).toLocaleString("pt-BR")}.`, "ok");
+      : `Publicação encontrada na conta @${esc(j.conta)}. Coleta feita em ${new Date(j.coletado_em).toLocaleString("pt-BR")}.<br><b>${f(j.total)} comentários lidos</b>${j.media.comments_count != null ? ` (o Instagram informa ${f(j.media.comments_count)})` : ""}, contando respostas.<br>${proprios ? `${f(proprios)} são da própria @${esc(j.conta)} e não participam.<br>` : ""}<b>${f(R.lista.length)} perfis diferentes</b> comentaram: cada um tem 1 chance, mesmo com vários comentários.`, "ok");
     $("rTotal").textContent = `${f(R.lista.length)} perfis`;
     const avisos = [];
     if(j.media.comments_count != null && j.media.comments_count !== j.total) avisos.push(`O Instagram informa ${f(j.media.comments_count)} comentários; foram lidos ${f(j.total)} (comentários ocultos ou filtrados como spam não aparecem para nenhum app).`);
@@ -915,7 +916,7 @@ async function rSortear(){
   if(!confirm(`Sortear entre ${R.lista.length.toLocaleString("pt-BR")} participantes? O resultado fica registrado e não pode ser refeito.`)) return;
   $("rSortear").disabled = true; $("rBuscar").disabled = true;
   try{
-    const res = await apiIG({ sortear: R.coleta.coleta_id, suplentes: 5 }, true);
+    const res = await apiIG({ sortear: R.coleta.coleta_id, suplentes: 0 }, true);
     R.res = res;
     $("rPasso3").classList.remove("off");
     $("rPasso3").scrollIntoView({ behavior:"smooth", block:"center" });
