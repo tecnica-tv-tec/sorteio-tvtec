@@ -14,6 +14,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const IG = "https://graph.instagram.com";
+const FB = "https://graph.facebook.com/v21.0";
+// Conta do Instagram da emissora (usada quando o token vem do login do Facebook para Empresas)
+const IG_USER_ID = Deno.env.get("IG_USER_ID") ?? "17841401151075544";
+// Tokens do "login do Instagram" começam com IG; os do login unificado/Facebook começam com EAA
+function apiDe(token: string): { base: string; id: string } {
+  return token.startsWith("IG") ? { base: IG, id: "me" } : { base: FB, id: IG_USER_ID };
+}
 const ORIGENS = ["https://tecnica-tv-tec.github.io", "http://localhost:8765"];
 const LIMITE_COLETAS_HORA = 20;
 const ALG = "tvtec-sorteio-v1 (SHA-256, rejeição, Fisher-Yates parcial)";
@@ -65,7 +72,7 @@ async function obterToken(): Promise<string> {
   let token = data?.token ?? Deno.env.get("IG_ACCESS_TOKEN") ?? "";
   if (!token) throw new Erro(503, "Conta do Instagram ainda não conectada: falta configurar o token (IG_ACCESS_TOKEN) no Supabase.");
   const idade = data ? Date.now() - Date.parse(data.atualizado_em) : Infinity;
-  if (idade > 7 * 864e5) {
+  if (token.startsWith("IG") && idade > 7 * 864e5) {
     try {
       const r = await fetch(`${IG}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(token)}`);
       const j = await r.json();
@@ -95,11 +102,13 @@ async function coletar(link: string, respostas: boolean) {
   if ((count ?? 0) >= LIMITE_COLETAS_HORA) throw new Erro(429, "Muitas coletas na última hora. Aguarde alguns minutos.");
 
   const sc = extrairShortcode(link);
-  const tk = encodeURIComponent(await obterToken());
-  const eu = await ig(`${IG}/me?fields=id,username&access_token=${tk}`);
+  const token = await obterToken();
+  const A = apiDe(token);
+  const tk = encodeURIComponent(token);
+  const eu = await ig(`${A.base}/${A.id}?fields=id,username&access_token=${tk}`);
 
   let media: any = null;
-  let next: string | null = `${IG}/me/media?fields=id,shortcode,permalink,timestamp,comments_count,caption&limit=100&access_token=${tk}`;
+  let next: string | null = `${A.base}/${A.id}/media?fields=id,shortcode,permalink,timestamp,comments_count,caption&limit=100&access_token=${tk}`;
   for (let p = 0; p < 60 && next && !media; p++) {
     const j = await ig(next);
     media = (j.data ?? []).find((x: any) => x.shortcode === sc || (x.permalink ?? "").includes(`/${sc}/`)) ?? null;
@@ -108,7 +117,7 @@ async function coletar(link: string, respostas: boolean) {
   if (!media) throw new Erro(404, `Publicação não encontrada na conta @${eu.username}. O link precisa ser de uma publicação desta conta.`);
 
   const out: Comentario[] = [];
-  next = `${IG}/${media.id}/comments?fields=id,username,text,timestamp&limit=50&access_token=${tk}`;
+  next = `${A.base}/${media.id}/comments?fields=id,username,text,timestamp&limit=50&access_token=${tk}`;
   let paginas = 0;
   while (next && paginas < 5000) {
     const j = await ig(next);
@@ -116,7 +125,7 @@ async function coletar(link: string, respostas: boolean) {
     for (const c of j.data ?? []) {
       out.push({ id: c.id, username: c.username ?? "", text: c.text ?? "", timestamp: c.timestamp ?? "", resposta: false, pai: null });
       if (respostas) {
-        let rn: string | null = `${IG}/${c.id}/replies?fields=id,username,text,timestamp&limit=50&access_token=${tk}`;
+        let rn: string | null = `${A.base}/${c.id}/replies?fields=id,username,text,timestamp&limit=50&access_token=${tk}`;
         while (rn) {
           const rj = await ig(rn);
           for (const r of rj.data ?? []) {
@@ -244,8 +253,9 @@ Deno.serve(async (req: Request) => {
     }
     if (req.method !== "GET") throw new Erro(405, "Método não permitido.");
     if (q.get("acao") === "status") {
-      const tk = encodeURIComponent(await obterToken());
-      const eu = await ig(`${IG}/me?fields=id,username&access_token=${tk}`);
+      const token = await obterToken();
+      const A = apiDe(token);
+      const eu = await ig(`${A.base}/${A.id}?fields=id,username&access_token=${encodeURIComponent(token)}`);
       body = { conectado: true, conta: eu.username };
     } else if (q.get("coleta")) {
       const id = q.get("coleta")!;
