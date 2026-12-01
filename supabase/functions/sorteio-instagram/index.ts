@@ -4,6 +4,7 @@
 //
 // Operador (exige cabeçalho x-sorteio-pin):
 //   GET ?url=<link da publicação>&respostas=1|0   -> coleta os comentários
+//   POST ?importar=1 {permalink, conta, comentarios:[{username,text}]} -> registra lista colada
 //   GET ?sortear=<coleta_id>&suplentes=5           -> sorteia (uma única vez por coleta)
 // Público:
 //   GET ?acao=status        -> conta conectada?
@@ -29,7 +30,7 @@ function cors(req: Request): Record<string, string> {
   const o = req.headers.get("origin") ?? "";
   return {
     "Access-Control-Allow-Origin": ORIGENS.includes(o) ? o : ORIGENS[0],
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info, x-sorteio-pin",
     "Vary": "Origin",
   };
@@ -144,6 +145,39 @@ async function coletar(link: string, respostas: boolean) {
   };
 }
 
+// Registra uma lista de comentários colada pelo operador (texto copiado da publicação)
+async function importar(corpo: any) {
+  const { count } = await sb.from("sorteio_coletas").select("id", { count: "exact", head: true })
+    .gte("coletado_em", new Date(Date.now() - 3600e3).toISOString());
+  if ((count ?? 0) >= LIMITE_COLETAS_HORA) throw new Erro(429, "Muitas coletas na última hora. Aguarde alguns minutos.");
+  const link = String(corpo?.permalink ?? "");
+  const sc = extrairShortcode(link);
+  const conta = String(corpo?.conta ?? "tvtecjundiai").replace(/^@+/, "").toLowerCase();
+  if (!/^[a-z0-9._]{1,30}$/.test(conta)) throw new Erro(400, "Perfil organizador inválido.");
+  const lista = Array.isArray(corpo?.comentarios) ? corpo.comentarios : [];
+  if (!lista.length) throw new Erro(400, "Nenhum comentário identificado no texto colado.");
+  if (lista.length > 200000) throw new Erro(413, "Lista grande demais.");
+  const out: Comentario[] = [];
+  lista.forEach((c: any, i: number) => {
+    const u = String(c?.username ?? "").replace(/^@+/, "").toLowerCase();
+    if (/^[a-z0-9._]{1,30}$/.test(u)) out.push({ id: `c${i + 1}`, username: u, text: String(c?.text ?? "").slice(0, 2200), timestamp: "", resposta: false, pai: null });
+  });
+  if (!out.length) throw new Erro(400, "Nenhum usuário válido no texto colado.");
+  const hash = await sha256(JSON.stringify(out));
+  const permalink = `https://www.instagram.com/p/${sc}/`;
+  const { data: ins, error } = await sb.from("sorteio_coletas").insert({
+    conta, permalink, shortcode: sc, media_id: "colagem", comments_count_instagram: null,
+    total_coletado: out.length, inclui_respostas: true, hash, dados: out, fonte: "colagem",
+  }).select("id, coletado_em").single();
+  if (error) throw new Erro(500, "Falha ao registrar a coleta: " + error.message);
+  const { count: anteriores } = await sb.from("sorteio_resultados").select("id", { count: "exact", head: true }).eq("shortcode", sc);
+  return {
+    coleta_id: ins.id, coletado_em: ins.coletado_em, conta, fonte: "colagem",
+    media: { id: "colagem", permalink, timestamp: null, comments_count: null, legenda: "" },
+    inclui_respostas: true, total: out.length, hash, sorteios_anteriores: anteriores ?? 0, comentarios: out,
+  };
+}
+
 // ---- mesmo algoritmo da ferramenta (verificável por qualquer pessoa) ----
 export function listaElegivel(dados: Comentario[], conta: string): string[] {
   const s = new Set<string>();
@@ -201,9 +235,14 @@ Deno.serve(async (req: Request) => {
   const h = { ...cors(req), "Content-Type": "application/json; charset=utf-8" };
   if (req.method === "OPTIONS") return new Response(null, { headers: h });
   try {
-    if (req.method !== "GET") throw new Erro(405, "Método não permitido.");
     const q = new URL(req.url).searchParams;
     let body: unknown;
+    if (req.method === "POST" && q.get("importar")) {
+      await exigirOperador(req);
+      const corpo = await req.json().catch(() => { throw new Erro(400, "Corpo inválido."); });
+      return new Response(JSON.stringify(await importar(corpo)), { headers: h });
+    }
+    if (req.method !== "GET") throw new Erro(405, "Método não permitido.");
     if (q.get("acao") === "status") {
       const tk = encodeURIComponent(await obterToken());
       const eu = await ig(`${IG}/me?fields=id,username&access_token=${tk}`);
@@ -212,7 +251,7 @@ Deno.serve(async (req: Request) => {
       const id = q.get("coleta")!;
       if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
       const { data } = await sb.from("sorteio_coletas")
-        .select("id, coletado_em, conta, permalink, media_id, comments_count_instagram, total_coletado, inclui_respostas, hash, dados")
+        .select("id, coletado_em, conta, permalink, media_id, comments_count_instagram, total_coletado, inclui_respostas, hash, fonte, dados")
         .eq("id", id).maybeSingle();
       if (!data) throw new Erro(404, "Coleta não encontrada.");
       body = data;

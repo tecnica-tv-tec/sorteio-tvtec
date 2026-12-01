@@ -142,11 +142,19 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
     <div class="passo">
       <span class="num">1</span>
       <div class="pc">
-        <h2>Cole o link da publicação do sorteio</h2>
+        <h2>Cole o link e os comentários da publicação</h2>
+        <label for="rLink">Link da publicação</label>
         <input id="rLink" type="text" placeholder="https://www.instagram.com/reel/XXXXXXXXX/?utm_source=ig_web_copy_link">
+        <label for="rTexto">Comentários copiados do Instagram</label>
+        <ol class="hint" style="margin:2px 0 6px;padding-left:18px">
+          <li>No computador, abra o link da publicação no Instagram (logado na conta da emissora).</li>
+          <li>Clique no <b>⊕</b> “carregar mais comentários” até acabar, e em “Ver respostas”, se houver.</li>
+          <li>Clique na lista de comentários, aperte <b>Ctrl+A</b> e <b>Ctrl+C</b>, e cole aqui com <b>Ctrl+V</b>.</li>
+        </ol>
+        <textarea id="rTexto" placeholder="Cole aqui o texto copiado da publicação"></textarea>
         <div class="linha2">
           <div><label for="rPin">Senha do operador</label><input id="rPin" type="password" autocomplete="off"></div>
-          <button class="btn" id="rBuscar">Buscar participantes</button>
+          <button class="btn" id="rBuscar">Identificar participantes</button>
         </div>
         <div id="rMsg1"></div>
       </div>
@@ -826,19 +834,60 @@ function rRenderLista(){
     + (L.length > MAX ? `<span class="hint">… e mais ${(L.length-MAX).toLocaleString("pt-BR")} (use a busca)</span>` : "")
     + (q && !L.length ? `<span class="hint">@${esc(q)} não está na lista.</span>` : "");
 }
+/* Leitor do texto copiado da página de uma publicação (Ctrl+A, Ctrl+C) */
+const RE_TEMPO_IG = /^(agora|now|há\s.+|\d+\s?(s|seg|min|m|h|d|sem|w|a|y)|\d+\s(segundos?|minutos?|horas?|dias?|semanas?|meses|m[eê]s|anos?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)|\d{1,2}\s+de\s+[a-zç]+\.?(\s+de\s+\d{4})?|[a-z]{3,9}\.?\s+\d{1,2}(,\s*\d{4})?|\d{1,2}\/\d{1,2}(\/\d{2,4})?)$/i;
+const RE_ENTRE_IG = /^(verificado|verified|editado|edited|•|·|autor|author|fixado|pinned)$/i;
+function lerTextoInstagram(txt){
+  const L = txt.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const out = [];
+  let autor = null;
+  for(let i = 0; i < L.length; i++){
+    const cand = L[i].replace(/^@/, "");
+    if(!RE_USER.test(cand.toLowerCase()) || cand.length < 2 || !/[a-z_.]/i.test(cand)) continue;
+    let j = i + 1;
+    while(j < L.length && RE_ENTRE_IG.test(L[j])) j++;
+    if(j < L.length && RE_TEMPO_IG.test(L[j])){
+      const u = cand.toLowerCase();
+      // O primeiro bloco é a legenda: se o mesmo @ aparece antes, no cabeçalho do post, é o autor
+      if(!out.length && autor === null && L.slice(0, i).some(x => x.replace(/^@/,"").toLowerCase() === u)){ autor = u; i = j; continue; }
+      const texto = (j + 1 < L.length && !RE_TEMPO_IG.test(L[j+1])) ? L[j+1] : "";
+      out.push({ username: u, text: texto });
+      i = j;
+    }
+  }
+  const lista = autor ? out.filter(c => c.username !== autor) : out;
+  lista.autor = autor;
+  return lista;
+}
 async function rBuscar(){
   const link = $("rLink").value.trim();
   if(!RE_LINK_IG.test(link)){ rMsg("rMsg1", "Cole o link de uma publicação do Instagram (post ou reel)."); return; }
   if(!$("rPin").value){ rMsg("rMsg1", "Digite a senha do operador."); return; }
+  const texto = $("rTexto").value;
+  let colados = null;
+  if(texto.trim()){
+    colados = lerTextoInstagram(texto);
+    if(!colados.length){ rMsg("rMsg1", "Não encontrei comentários no texto colado. Confira se copiou a página da publicação com os comentários abertos (Ctrl+A, Ctrl+C)."); return; }
+  }
   $("rBuscar").disabled = true; $("rPasso2").classList.add("off"); $("rPasso3").classList.add("off");
   R.coleta = null; R.res = null; R.lista = [];
-  rMsg("rMsg1", "Lendo os comentários no Instagram… publicações com muitos comentários podem levar alguns minutos.");
+  rMsg("rMsg1", colados ? "Registrando a lista de comentários…" : "Lendo os comentários no Instagram… publicações com muitos comentários podem levar alguns minutos.");
   try{
-    const j = await apiIG({ url: link, respostas: 1 }, true);
+    let j;
+    if(colados){
+      const r = await fetch(`${API_IG}?importar=1`, { method:"POST", headers:{ "content-type":"application/json", "x-sorteio-pin": $("rPin").value },
+        body: JSON.stringify({ permalink: link, conta: colados.autor || S.config.perfil || "tvtecjundiai", comentarios: colados.map(c => ({ username:c.username, text:c.text })) }) });
+      j = await r.json().catch(() => ({}));
+      if(!r.ok) throw new Error(j.erro || `Falha na comunicação (HTTP ${r.status}).`);
+    } else {
+      j = await apiIG({ url: link, respostas: 1 }, true);
+    }
     if(await sha256(JSON.stringify(j.comentarios)) !== j.hash) throw new Error("Conferência da coleta falhou. Tente novamente.");
     R.coleta = j; R.lista = listaElegivelIG(j.comentarios, j.conta);
     const f = n => Number(n).toLocaleString("pt-BR");
-    rMsg("rMsg1", `Publicação encontrada na conta @${esc(j.conta)}. ${f(j.total)} comentários lidos em ${new Date(j.coletado_em).toLocaleString("pt-BR")}.`, "ok");
+    rMsg("rMsg1", j.fonte === "colagem"
+      ? `${f(j.total)} comentários identificados no texto colado e registrados em ${new Date(j.coletado_em).toLocaleString("pt-BR")}.`
+      : `Publicação encontrada na conta @${esc(j.conta)}. ${f(j.total)} comentários lidos em ${new Date(j.coletado_em).toLocaleString("pt-BR")}.`, "ok");
     $("rTotal").textContent = `${f(R.lista.length)} perfis`;
     const avisos = [];
     if(j.media.comments_count != null && j.media.comments_count !== j.total) avisos.push(`O Instagram informa ${f(j.media.comments_count)} comentários; foram lidos ${f(j.total)} (comentários ocultos ou filtrados como spam não aparecem para nenhum app).`);
