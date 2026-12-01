@@ -7,6 +7,9 @@
 //   POST ?importar=1 {permalink, conta, comentarios:[{username,text}]} -> registra lista colada
 //   GET ?sortear=<coleta_id>&suplentes=5           -> sorteia (uma única vez por coleta)
 //   GET ?seguir=<coleta_id>&usuario=<perfil>       -> o perfil segue a conta? (quando a Meta permitir)
+//   GET ?limpar=<coleta_id|->&sorteada=0|1        -> registra no log que a lista foi limpa
+// Público (auditoria):
+//   GET ?auditoria=1&ultimos=30  |  ?auditoria=1&depois=<seq>&limite=500
 // Público:
 //   GET ?acao=status        -> conta conectada?
 //   GET ?coleta=<id>        -> coleta completa (para verificação)
@@ -53,12 +56,34 @@ function hexAleatorio(n: number): string {
   return [...a].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
+// Identificação do operador no log: hash curto do IP (o IP em si nunca é gravado)
+async function operadorDe(req: Request): Promise<string> {
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "desconhecido";
+  return (await sha256(ip + "|" + (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""))).slice(0, 12);
+}
+// Grava um evento no registro de auditoria encadeado (nunca interrompe a ação principal)
+async function registrar(evento: string, dados: Record<string, unknown>, req?: Request) {
+  try {
+    const d = { ...dados, operador: req ? await operadorDe(req) : undefined };
+    const { error } = await sb.rpc("sorteio_log", { p_evento: evento, p_dados: JSON.stringify(d) });
+    if (error) console.error("auditoria falhou:", error.message);
+  } catch (e) { console.error("auditoria falhou:", e); }
+}
+
 async function exigirOperador(req: Request) {
   const pin = Deno.env.get("SORTEIO_PIN") ?? "";
   if (!pin) throw new Erro(503, "Senha do operador ainda não configurada (SORTEIO_PIN) no Supabase.");
   const dado = req.headers.get("x-sorteio-pin") ?? "";
   const [a, b] = await Promise.all([sha256(dado), sha256(pin)]);
-  if (a !== b) { await new Promise((r) => setTimeout(r, 800)); throw new Erro(401, "Senha do operador incorreta."); }
+  if (a !== b) {
+    try { // no máximo 1 registro por minuto, para ninguém encher o log de tentativas
+      const { data } = await sb.from("sorteio_auditoria").select("seq").eq("evento", "SENHA_INCORRETA")
+        .gte("ts", new Date(Date.now() - 60000).toISOString()).limit(1);
+      if (!data?.length) await registrar("SENHA_INCORRETA", { acao: [...new URL(req.url).searchParams.keys()][0] ?? "" }, req);
+    } catch (_) { /* ignora */ }
+    await new Promise((r) => setTimeout(r, 800));
+    throw new Erro(401, "Senha do operador incorreta.");
+  }
 }
 
 async function ig(url: string) {
@@ -97,7 +122,47 @@ function extrairShortcode(link: string): string {
 
 type Comentario = { id: string; username: string; text: string; timestamp: string; resposta: boolean; pai: string | null };
 
-async function coletar(link: string, respostas: boolean) {
+const CAMPOS_C = "id,username,text,timestamp";
+// Lê todos os comentários. Rápido: as respostas vêm junto de cada página de comentários
+// (replies{...}), em vez de uma chamada por comentário. Se a Meta recusar, cai no modo
+// antigo, mas com as respostas buscadas em paralelo.
+async function lerComentarios(base: string, mediaId: string, tk: string, respostas: boolean, expandir = true): Promise<Comentario[]> {
+  const out: Comentario[] = [];
+  const add = (c: any, resposta: boolean, pai: string | null) =>
+    out.push({ id: c.id, username: c.username ?? "", text: c.text ?? "", timestamp: c.timestamp ?? "", resposta, pai });
+  const campos = encodeURIComponent(CAMPOS_C + (respostas && expandir ? `,replies.limit(100){${CAMPOS_C}}` : ""));
+  let url: string | null = `${base}/${mediaId}/comments?fields=${campos}&limit=50&access_token=${tk}`;
+  for (let pagina = 0; url && pagina < 5000; pagina++) {
+    let j: any;
+    try { j = await ig(url); }
+    catch (e) { if (pagina === 0 && respostas && expandir) return lerComentarios(base, mediaId, tk, respostas, false); throw e; }
+    const lote: string[] = [];
+    for (const c of j.data ?? []) {
+      add(c, false, null);
+      if (!respostas) continue;
+      if (expandir) {
+        for (const r of c.replies?.data ?? []) add(r, true, c.id);
+        let rn: string | null = c.replies?.paging?.next ?? null;
+        while (rn) { const rj: any = await ig(rn); for (const r of rj.data ?? []) add(r, true, c.id); rn = rj.paging?.next ?? null; }
+      } else lote.push(c.id);
+    }
+    // modo alternativo: respostas de vários comentários ao mesmo tempo, mantendo a ordem
+    for (let i = 0; i < lote.length; i += 8) {
+      const grupo = await Promise.all(lote.slice(i, i + 8).map(async (id) => {
+        const lst: any[] = [];
+        let rn: string | null = `${base}/${id}/replies?fields=${encodeURIComponent(CAMPOS_C)}&limit=100&access_token=${tk}`;
+        while (rn) { const rj: any = await ig(rn); lst.push(...(rj.data ?? [])); rn = rj.paging?.next ?? null; }
+        return { id, lst };
+      }));
+      for (const g of grupo) for (const r of g.lst) add(r, true, g.id);
+    }
+    url = j.paging?.next ?? null;
+  }
+  return out;
+}
+
+async function coletar(link: string, respostas: boolean, req: Request) {
+  const t0 = Date.now();
   const { count } = await sb.from("sorteio_coletas").select("id", { count: "exact", head: true })
     .gte("coletado_em", new Date(Date.now() - 3600e3).toISOString());
   if ((count ?? 0) >= LIMITE_COLETAS_HORA) throw new Erro(429, "Muitas coletas na última hora. Aguarde alguns minutos.");
@@ -108,36 +173,23 @@ async function coletar(link: string, respostas: boolean) {
   const tk = encodeURIComponent(token);
   const eu = await ig(`${A.base}/${A.id}?fields=id,username&access_token=${tk}`);
 
+  const CAMPOS_M = "id,shortcode,permalink,timestamp,comments_count,caption";
   let media: any = null;
-  let next: string | null = `${A.base}/${A.id}/media?fields=id,shortcode,permalink,timestamp,comments_count,caption&limit=100&access_token=${tk}`;
-  for (let p = 0; p < 60 && next && !media; p++) {
+  // atalho: se esta publicação já foi coletada antes, vai direto pelo id (1 chamada)
+  const { data: antes } = await sb.from("sorteio_coletas").select("media_id").eq("shortcode", sc).neq("media_id", "colagem")
+    .order("coletado_em", { ascending: false }).limit(1);
+  if (antes?.length) {
+    try { media = await ig(`${A.base}/${antes[0].media_id}?fields=${CAMPOS_M}&access_token=${tk}`); } catch (_) { media = null; }
+  }
+  let next: string | null = `${A.base}/${A.id}/media?fields=${CAMPOS_M}&limit=100&access_token=${tk}`;
+  for (let p = 0; !media && p < 60 && next; p++) {
     const j = await ig(next);
     media = (j.data ?? []).find((x: any) => x.shortcode === sc || (x.permalink ?? "").includes(`/${sc}/`)) ?? null;
     next = j.paging?.next ?? null;
   }
   if (!media) throw new Erro(404, `Publicação não encontrada na conta @${eu.username}. O link precisa ser de uma publicação desta conta.`);
 
-  const out: Comentario[] = [];
-  next = `${A.base}/${media.id}/comments?fields=id,username,text,timestamp&limit=50&access_token=${tk}`;
-  let paginas = 0;
-  while (next && paginas < 5000) {
-    const j = await ig(next);
-    paginas++;
-    for (const c of j.data ?? []) {
-      out.push({ id: c.id, username: c.username ?? "", text: c.text ?? "", timestamp: c.timestamp ?? "", resposta: false, pai: null });
-      if (respostas) {
-        let rn: string | null = `${A.base}/${c.id}/replies?fields=id,username,text,timestamp&limit=50&access_token=${tk}`;
-        while (rn) {
-          const rj = await ig(rn);
-          for (const r of rj.data ?? []) {
-            out.push({ id: r.id, username: r.username ?? "", text: r.text ?? "", timestamp: r.timestamp ?? "", resposta: true, pai: c.id });
-          }
-          rn = rj.paging?.next ?? null;
-        }
-      }
-    }
-    next = j.paging?.next ?? null;
-  }
+  const out = await lerComentarios(A.base, media.id, tk, respostas);
 
   const hash = await sha256(JSON.stringify(out));
   const { data: ins, error } = await sb.from("sorteio_coletas").insert({
@@ -147,16 +199,23 @@ async function coletar(link: string, respostas: boolean) {
   }).select("id, coletado_em").single();
   if (error) throw new Erro(500, "Falha ao registrar a coleta: " + error.message);
 
+  const duracao = Date.now() - t0;
+  await registrar("COLETA_REALIZADA", {
+    fonte: "api", coleta_id: ins.id, conta: eu.username, permalink: media.permalink,
+    total_lido: out.length, total_informado_instagram: media.comments_count ?? null,
+    inclui_respostas: respostas, hash_coleta: hash, duracao_ms: duracao,
+  }, req);
+
   const { count: anteriores } = await sb.from("sorteio_resultados").select("id", { count: "exact", head: true }).eq("shortcode", sc);
   return {
     coleta_id: ins.id, coletado_em: ins.coletado_em, conta: eu.username,
     media: { id: media.id, permalink: media.permalink, timestamp: media.timestamp, comments_count: media.comments_count ?? null, legenda: (media.caption ?? "").slice(0, 200) },
-    inclui_respostas: respostas, total: out.length, hash, sorteios_anteriores: anteriores ?? 0, comentarios: out,
+    inclui_respostas: respostas, total: out.length, hash, duracao_ms: duracao, sorteios_anteriores: anteriores ?? 0, comentarios: out,
   };
 }
 
 // Registra uma lista de comentários colada pelo operador (texto copiado da publicação)
-async function importar(corpo: any) {
+async function importar(corpo: any, req: Request) {
   const { count } = await sb.from("sorteio_coletas").select("id", { count: "exact", head: true })
     .gte("coletado_em", new Date(Date.now() - 3600e3).toISOString());
   if ((count ?? 0) >= LIMITE_COLETAS_HORA) throw new Erro(429, "Muitas coletas na última hora. Aguarde alguns minutos.");
@@ -180,6 +239,9 @@ async function importar(corpo: any) {
     total_coletado: out.length, inclui_respostas: true, hash, dados: out, fonte: "colagem",
   }).select("id, coletado_em").single();
   if (error) throw new Erro(500, "Falha ao registrar a coleta: " + error.message);
+  await registrar("COLETA_REALIZADA", {
+    fonte: "colagem", coleta_id: ins.id, conta, permalink, total_lido: out.length, hash_coleta: hash,
+  }, req);
   const { count: anteriores } = await sb.from("sorteio_resultados").select("id", { count: "exact", head: true }).eq("shortcode", sc);
   return {
     coleta_id: ins.id, coletado_em: ins.coletado_em, conta, fonte: "colagem",
@@ -190,7 +252,12 @@ async function importar(corpo: any) {
 
 // Verifica se o autor de um comentário segue a conta (campo is_user_follow_business da Meta).
 // A Meta só responde em alguns casos; quando não der, devolve seguindo:null com o motivo.
-async function verificarSeguidor(coletaId: string, usuario: string) {
+async function verificarSeguidor(coletaId: string, usuario: string, req: Request) {
+  const r = await verificarSeguidorSemLog(coletaId, usuario);
+  await registrar("VERIFICACAO_SEGUIDOR", { coleta_id: coletaId, usuario: r.usuario, seguindo: r.seguindo, motivo: (r as any).motivo }, req);
+  return r;
+}
+async function verificarSeguidorSemLog(coletaId: string, usuario: string) {
   const u = usuario.replace(/^@+/, "").toLowerCase();
   if (!/^[a-z0-9._]{1,30}$/.test(u)) throw new Erro(400, "Usuário inválido.");
   const { data: col } = await sb.from("sorteio_coletas").select("media_id, fonte").eq("id", coletaId).maybeSingle();
@@ -255,7 +322,7 @@ async function sortearIndices(lista: string[], semente: string, k: number): Prom
   return out;
 }
 
-async function sortear(coletaId: string, suplentes: number) {
+async function sortear(coletaId: string, suplentes: number, req: Request) {
   const { data: existente } = await sb.from("sorteio_resultados").select("*").eq("coleta_id", coletaId).maybeSingle();
   if (existente) return { ...existente, ja_existia: true };
   const { data: col } = await sb.from("sorteio_coletas").select("id, conta, permalink, shortcode, dados").eq("id", coletaId).maybeSingle();
@@ -278,7 +345,22 @@ async function sortear(coletaId: string, suplentes: number) {
     if (corrida) return { ...corrida, ja_existia: true };
     throw new Erro(500, "Falha ao registrar o sorteio: " + error.message);
   }
+  await registrar("SORTEIO_REALIZADO", {
+    resultado_id: ins.id, coleta_id: col.id, permalink: col.permalink, sorteio_numero: ins.sorteio_numero,
+    total_participantes: lista.length, lista_hash: listaHash, semente_final: sementeFinal, ganhador: resultado[0],
+  }, req);
   return { ...ins, ja_existia: false };
+}
+
+// O operador limpou a lista na tela (a coleta continua guardada, imutável)
+async function limparLista(coletaId: string | null, sorteada: boolean, req: Request) {
+  let resumo: Record<string, unknown> = {};
+  if (coletaId) {
+    const { data } = await sb.from("sorteio_coletas").select("permalink, total_coletado").eq("id", coletaId).maybeSingle();
+    if (data) resumo = { permalink: data.permalink, total_coletado: data.total_coletado };
+  }
+  await registrar("LISTA_LIMPA", { coleta_id: coletaId, sorteada, ...resumo }, req);
+  return { ok: true };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -292,7 +374,7 @@ Deno.serve(async (req: Request) => {
     if (req.method === "POST" && q.get("importar")) {
       await exigirOperador(req);
       const corpo = await req.json().catch(() => { throw new Erro(400, "Corpo inválido."); });
-      return new Response(JSON.stringify(await importar(corpo)), { headers: h });
+      return new Response(JSON.stringify(await importar(corpo, req)), { headers: h });
     }
     if (req.method !== "GET") throw new Erro(405, "Método não permitido.");
     if (q.get("acao") === "status") {
@@ -300,11 +382,28 @@ Deno.serve(async (req: Request) => {
       const A = apiDe(token);
       const eu = await ig(`${A.base}/${A.id}?fields=id,username&access_token=${encodeURIComponent(token)}`);
       body = { conectado: true, conta: eu.username };
+    } else if (q.get("auditoria")) {
+      if (q.get("ultimos")) {
+        const n = Math.min(200, parseInt(q.get("ultimos")!) || 30);
+        const { data } = await sb.from("sorteio_auditoria").select("seq, ts_txt, evento, dados, prev_hash, hash")
+          .order("seq", { ascending: false }).limit(n);
+        body = data ?? [];
+      } else {
+        const depois = parseInt(q.get("depois") ?? "0") || 0;
+        const lim = Math.min(500, parseInt(q.get("limite") ?? "200") || 200);
+        const { data } = await sb.from("sorteio_auditoria").select("seq, ts_txt, evento, dados, prev_hash, hash")
+          .gt("seq", depois).order("seq", { ascending: true }).limit(lim);
+        body = data ?? [];
+      }
+    } else if (q.get("limpar")) {
+      await exigirOperador(req);
+      const v = q.get("limpar")!;
+      body = await limparLista(UUID.test(v) ? v : null, q.get("sorteada") === "1", req);
     } else if (q.get("seguir")) {
       await exigirOperador(req);
       const id = q.get("seguir")!;
       if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
-      body = await verificarSeguidor(id, q.get("usuario") ?? "");
+      body = await verificarSeguidor(id, q.get("usuario") ?? "", req);
     } else if (q.get("coleta")) {
       const id = q.get("coleta")!;
       if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
@@ -326,12 +425,12 @@ Deno.serve(async (req: Request) => {
       body = data ?? [];
     } else if (q.get("url")) {
       await exigirOperador(req);
-      body = await coletar(q.get("url")!, q.get("respostas") !== "0");
+      body = await coletar(q.get("url")!, q.get("respostas") !== "0", req);
     } else if (q.get("sortear")) {
       await exigirOperador(req);
       const id = q.get("sortear")!;
       if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
-      body = await sortear(id, parseInt(q.get("suplentes") ?? "5") || 0);
+      body = await sortear(id, parseInt(q.get("suplentes") ?? "5") || 0, req);
     } else {
       throw new Erro(400, "Requisição inválida.");
     }

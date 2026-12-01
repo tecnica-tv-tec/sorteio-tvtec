@@ -157,6 +157,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
         <div class="linha2">
           <div><label for="rPin">Senha do operador</label><input id="rPin" type="password" autocomplete="off"></div>
           <button class="btn" id="rBuscar">Identificar participantes</button>
+          <button class="btn ghost" id="rLimpar">Limpar lista</button>
         </div>
         <div id="rMsg1"></div>
       </div>
@@ -169,6 +170,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
         <input id="rBusca" type="text" placeholder="Conferir um @ na lista">
         <div class="chips" id="rLista"></div>
         <button class="btn" id="rSortear" disabled>Sortear ganhador</button>
+        <button class="btn ghost" id="rLimpar2">Limpar lista</button>
         <div id="rMsg2"></div>
       </div>
     </div>
@@ -186,7 +188,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
         <div id="rSuplentes"></div>
         <div id="rVerif"></div>
         <button class="btn ghost hidden" id="rCopiar">Copiar link de verificação</button>
-        <button class="btn ghost hidden" id="rNovo">Novo sorteio</button>
+        <button class="btn ghost hidden" id="rNovo">Limpar e novo sorteio</button>
       </div>
     </div>
   </section>
@@ -197,8 +199,17 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
     <div class="tablewrap"><table><thead><tr><th>Data</th><th>Publicação</th><th>Participantes</th><th>Ganhador</th><th></th></tr></thead><tbody id="rHist"><tr><td colspan="5">Carregando…</td></tr></tbody></table></div>
   </section>
 
+  <section class="card" id="auditoriaCard">
+    <h2>Registro de auditoria</h2>
+    <p class="sub">Cada ação fica gravada, de forma pública e encadeada: coleta de comentários, limpeza da lista, sorteio, verificação de seguidor e tentativa de senha incorreta. Alterar ou apagar qualquer linha quebra a cadeia, e isso é detectado na verificação. Nenhum IP ou senha é guardado: o operador aparece só como um código.</p>
+    <div class="tablewrap"><table class="log"><thead><tr><th>#</th><th>Data/hora</th><th>Evento</th><th>Detalhes</th><th>Hash</th></tr></thead><tbody id="aLog"><tr><td colspan="5">Carregando…</td></tr></tbody></table></div>
+    <button class="btn" id="aVerificar">Verificar integridade do registro</button>
+    <button class="btn ghost" id="aBaixar">Baixar registro completo (.json)</button>
+    <div id="aMsg"></div>
+  </section>
+
   <details class="avancado">
-  <summary>Modo avançado (importação manual, semente da Loteria, auditoria detalhada)</summary>
+  <summary>Modo avançado (importação manual, semente pública, auditoria detalhada)</summary>
   <nav id="nav">
     <button data-tab="regras" class="on">1. Regras</button>
     <button data-tab="participantes">2. Participantes</button>
@@ -280,11 +291,11 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
   <!-- 3. SORTEIO -->
   <section class="card tab hidden" id="tab-sorteio">
     <h2>Sorteio</h2>
-    <p class="sub">O resultado vem de três ingredientes: a lista congelada, o segredo já comprometido e uma <b>semente pública</b> que ninguém conhece antes — por exemplo, o 1º prêmio da Loteria Federal de um concurso futuro, anunciado com antecedência.</p>
+    <p class="sub">O resultado vem de três ingredientes: a lista congelada, o segredo já comprometido e uma <b>semente pública</b>: uma frase ou número escolhido na hora do sorteio, depois que a lista já foi congelada e publicada.</p>
     <div id="sorteioBloqueado" class="alert">Congele a lista na etapa 2 antes de sortear.</div>
     <div id="sorteioForm" class="hidden">
       <label for="sPublica">Semente pública</label>
-      <input id="sPublica" type="text" placeholder="Ex.: Loteria Federal concurso 6100 - 1º prêmio 48213">
+      <input id="sPublica" type="text" placeholder="Ex.: frase ou número escolhido na hora do sorteio">
       <div class="hint">Digite exatamente como divulgado. Qualquer pessoa usará esse mesmo texto para refazer o cálculo.</div>
       <button class="btn" id="bSortear">Realizar sorteio</button>
     </div>
@@ -329,7 +340,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
       <li><b>Regras</b> definidas e gravadas no log.</li>
       <li><b>Lista</b> importada, limpa (duplicados removidos, 1 chance por pessoa) e ordenada por código de caracteres — ordem neutra, sem relação com horário do comentário ou popularidade.</li>
       <li><b>Congelamento</b>: o sistema calcula o SHA-256 da lista e gera um segredo aleatório (gerador criptográfico do navegador). Só o hash do segredo é exibido — é o “envelope lacrado”.</li>
-      <li><b>Semente pública</b>: um número que ninguém conhece no momento do congelamento (ex.: Loteria Federal futura).</li>
+      <li><b>Semente pública</b>: uma frase ou número escolhido na hora do sorteio, depois do congelamento, que ninguém conhecia antes.</li>
       <li><b>Sorteio</b>: <code>semente = SHA256(hashLista | segredo | sementePública)</code>. A partir dela são gerados números com SHA-256 e amostragem por rejeição (sem viés de módulo), aplicados num embaralhamento Fisher–Yates parcial. O ganhador sai dessa ordem (suplentes são opcionais no modo avançado).</li>
       <li><b>Relatório</b>: tudo é exportado — lista, segredo revelado, semente, resultado e log encadeado.</li>
     </ol>
@@ -782,7 +793,7 @@ $("busca").oninput = () => renderLista(S.congelado ? S.lista : (S.proc ? S.proc.
 $("bCsv").onclick = () => baixar(`lista-elegivel-${S.sessao.slice(0,8)}.txt`, (S.congelado ? S.lista : S.proc.lista).join("\n"), "text/plain");
 $("bCongelar").onclick = congelar;
 $("bCopiarPub").onclick = async () => {
-  const t = `🔒 ${S.config.titulo}\nLista congelada com ${S.lista.length.toLocaleString("pt-BR")} participantes.\nHash da lista (SHA-256): ${S.listaHash}\nCompromisso da semente: ${S.compromisso}\nO sorteio usará como semente pública: [informe aqui, ex.: 1º prêmio da Loteria Federal do concurso X].`;
+  const t = `🔒 ${S.config.titulo}\nLista congelada com ${S.lista.length.toLocaleString("pt-BR")} participantes.\nHash da lista (SHA-256): ${S.listaHash}\nCompromisso da semente: ${S.compromisso}\nO sorteio usará como semente pública: [frase ou número escolhido na hora].`;
   try{ await navigator.clipboard.writeText(t); alert("Texto copiado."); }catch(e){ prompt("Copie o texto:", t); }
 };
 $("bSortear").onclick = realizarSorteio;
@@ -892,7 +903,7 @@ async function rBuscar(){
     const proprios = j.comentarios.filter(c => String(c.username||"").toLowerCase() === String(j.conta).toLowerCase()).length;
     rMsg("rMsg1", j.fonte === "colagem"
       ? `${f(j.total)} comentários identificados no texto colado e registrados em ${new Date(j.coletado_em).toLocaleString("pt-BR")}.`
-      : `Publicação encontrada na conta @${esc(j.conta)}. Coleta feita em ${new Date(j.coletado_em).toLocaleString("pt-BR")}.<br><b>${f(j.total)} comentários lidos</b>${j.media.comments_count != null ? ` (o Instagram informa ${f(j.media.comments_count)})` : ""}, contando respostas.<br>${proprios ? `${f(proprios)} são da própria @${esc(j.conta)} e não participam.<br>` : ""}<b>${f(R.lista.length)} perfis diferentes</b> comentaram: cada um tem 1 chance, mesmo com vários comentários.`, "ok");
+      : `Publicação encontrada na conta @${esc(j.conta)}. Coleta feita em ${new Date(j.coletado_em).toLocaleString("pt-BR")}${j.duracao_ms != null ? ` (leitura em ${(j.duracao_ms/1000).toFixed(1)} s)` : ""}.<br><b>${f(j.total)} comentários lidos</b>${j.media.comments_count != null ? ` (o Instagram informa ${f(j.media.comments_count)})` : ""}, contando respostas.<br>${proprios ? `${f(proprios)} são da própria @${esc(j.conta)} e não participam.<br>` : ""}<b>${f(R.lista.length)} perfis diferentes</b> comentaram: cada um tem 1 chance, mesmo com vários comentários.`, "ok");
     $("rTotal").textContent = `${f(R.lista.length)} perfis`;
     const avisos = [];
     if(j.media.comments_count != null && j.media.comments_count !== j.total) avisos.push(`O Instagram informa ${f(j.media.comments_count)} comentários; foram lidos ${f(j.total)} (comentários ocultos ou filtrados como spam não aparecem para nenhum app).`);
@@ -901,7 +912,7 @@ async function rBuscar(){
     $("rBusca").value = ""; rRenderLista();
     $("rPasso2").classList.remove("off"); $("rSortear").disabled = !R.lista.length; rMsg("rMsg2","");
   }catch(e){ rMsg("rMsg1", esc(e.message || String(e))); }
-  finally{ $("rBuscar").disabled = false; }
+  finally{ $("rBuscar").disabled = false; rAuditoria(); }
 }
 function rAnimar(final, lista){
   return new Promise(ok => {
@@ -926,7 +937,7 @@ async function rSortear(){
     $("rPasso3").scrollIntoView({ behavior:"smooth", block:"center" });
     await rAnimar(res.resultado[0], res.participantes);
     rMostrar(res);
-    rHistorico();
+    rHistorico(); rAuditoria();
   }catch(e){ rMsg("rMsg2", esc(e.message || String(e))); $("rSortear").disabled = false; }
   finally{ $("rBuscar").disabled = false; }
 }
@@ -988,6 +999,81 @@ async function rHistorico(){
     $("rHist").innerHTML = h.length ? h.map(x => `<tr><td>${new Date(x.realizado_em).toLocaleString("pt-BR")}</td><td><a href="${esc(x.permalink)}" target="_blank" rel="noopener">ver post</a>${x.sorteio_numero>1?` <span class="tag pend">${x.sorteio_numero}º sorteio</span>`:""}</td><td>${Number(x.total_participantes).toLocaleString("pt-BR")}</td><td><b>@${esc(x.resultado[0])}</b></td><td><a href="?verificar=${x.id}">verificar</a></td></tr>`).join("") : `<tr><td colspan="5">Nenhum sorteio realizado ainda.</td></tr>`;
   }catch(e){ $("rHist").innerHTML = `<tr><td colspan="5">Não foi possível carregar o histórico.</td></tr>`; }
 }
+/* ---------- limpar lista ---------- */
+function rReset(){
+  R.coleta = null; R.res = null; R.lista = [];
+  $("rLink").value = ""; $("rTexto").value = ""; $("rBusca").value = ""; $("rLista").innerHTML = "";
+  rMsg("rMsg1",""); rMsg("rMsg2","");
+  $("rPasso2").classList.add("off"); $("rPasso3").classList.add("off");
+  $("rTotal").textContent = "—"; $("rSortear").disabled = true;
+  $("rNome").textContent = "—"; $("rLbl").textContent = "Aguardando"; $("rSub").textContent = "";
+  $("rSuplentes").innerHTML = ""; $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rVerif").innerHTML = "";
+  $("rCopiar").classList.add("hidden"); $("rNovo").classList.add("hidden");
+  try{ history.replaceState(null, "", location.pathname); }catch(e){}
+  window.scrollTo({ top:0, behavior:"smooth" });
+}
+async function rLimpar(semConfirmar){
+  const temAlgo = R.coleta || R.res || R.lista.length || $("rLink").value || $("rTexto").value;
+  if(!temAlgo) return;
+  if(!semConfirmar && !confirm("Limpar a lista de participantes e o resultado desta tela?\n\nA coleta e o sorteio já registrados continuam guardados no servidor (auditoria); só deixam de aparecer aqui.")) return;
+  const col = R.coleta, sorteada = !!R.res;
+  rReset();
+  if(col && $("rPin").value){ try{ await apiIG({ limpar: col.coleta_id, sorteada: sorteada ? 1 : 0 }, true); }catch(e){} }
+  rAuditoria();
+}
+
+/* ---------- registro de auditoria (servidor) ---------- */
+const EV_NOMES = { COLETA_REALIZADA:"Coleta de comentários", LISTA_LIMPA:"Lista limpa", SORTEIO_REALIZADO:"Sorteio realizado", VERIFICACAO_SEGUIDOR:"Verificação de seguidor", SENHA_INCORRETA:"Senha incorreta" };
+function aResumo(e){
+  let d = {}; try{ d = JSON.parse(e.dados); }catch(_){}
+  const f = n => Number(n).toLocaleString("pt-BR");
+  let t;
+  switch(e.evento){
+    case "COLETA_REALIZADA": t = `${d.fonte === "colagem" ? "Lista colada" : "Leitura pela API"}: ${f(d.total_lido)} comentários` + (d.total_informado_instagram != null ? ` (Instagram informa ${f(d.total_informado_instagram)})` : "") + (d.duracao_ms != null ? ` em ${(d.duracao_ms/1000).toFixed(1)} s` : "") + (d.permalink ? ` · ${d.permalink}` : ""); break;
+    case "LISTA_LIMPA": t = (d.sorteada ? "Após o sorteio" : "Antes de sortear") + (d.total_coletado != null ? ` · ${f(d.total_coletado)} comentários` : "") + (d.permalink ? ` · ${d.permalink}` : ""); break;
+    case "SORTEIO_REALIZADO": t = `Ganhador @${d.ganhador} entre ${f(d.total_participantes)} participantes (${d.sorteio_numero}º sorteio)` + (d.permalink ? ` · ${d.permalink}` : ""); break;
+    case "VERIFICACAO_SEGUIDOR": t = `@${d.usuario}: ${d.seguindo === true ? "segue a conta" : d.seguindo === false ? "NÃO segue a conta" : "não foi possível confirmar"}`; break;
+    case "SENHA_INCORRETA": t = `Tentativa com senha incorreta (${d.acao || "-"})`; break;
+    default: t = String(e.dados).slice(0, 160);
+  }
+  return t + (d.operador ? ` · operador ${d.operador}` : "");
+}
+async function rAuditoria(){
+  try{
+    const ev = await apiIG({ auditoria:1, ultimos:30 });
+    $("aLog").innerHTML = ev.length ? ev.map(e => `<tr><td>${e.seq}</td><td>${esc(new Date(e.ts_txt).toLocaleString("pt-BR"))}</td><td><b>${esc(EV_NOMES[e.evento] || e.evento)}</b></td><td>${esc(aResumo(e))}</td><td title="${esc(e.hash)}">${esc(e.hash.slice(0,12))}…</td></tr>`).join("") : `<tr><td colspan="5">Nenhum evento registrado ainda.</td></tr>`;
+  }catch(e){ $("aLog").innerHTML = `<tr><td colspan="5">Não foi possível carregar o registro.</td></tr>`; }
+}
+async function aTodos(){
+  const todos = []; let depois = 0;
+  for(;;){ const lote = await apiIG({ auditoria:1, depois, limite:500 }); if(!lote.length) break; todos.push(...lote); depois = lote[lote.length-1].seq; if(lote.length < 500) break; }
+  return todos;
+}
+async function aVerificar(){
+  $("aMsg").innerHTML = `<div class="alert">Verificando o registro…</div>`;
+  try{
+    const todos = await aTodos();
+    if(!todos.length){ $("aMsg").innerHTML = `<div class="alert ok">Registro vazio: ainda não há eventos.</div>`; return; }
+    let prev = "0".repeat(64), esperado = 1, falha = null;
+    for(const e of todos){
+      if(e.seq !== esperado){ falha = `falta o evento nº ${esperado}`; break; }
+      if(e.prev_hash !== prev){ falha = `evento nº ${e.seq}: o encadeamento foi quebrado`; break; }
+      const h = await sha256(`${e.seq}|${e.ts_txt}|${e.evento}|${e.dados}|${e.prev_hash}`);
+      if(h !== e.hash){ falha = `evento nº ${e.seq}: o conteúdo foi alterado`; break; }
+      prev = e.hash; esperado++;
+    }
+    $("aMsg").innerHTML = falha
+      ? `<div class="alert"><b>ATENÇÃO: registro adulterado.</b> ${esc(falha)}.</div>`
+      : `<div class="alert ok"><b>Registro íntegro.</b> ${todos.length.toLocaleString("pt-BR")} eventos conferidos, do nº 1 ao nº ${todos.length}. Último hash:<div class="hash" style="margin-top:6px">${esc(prev)}</div></div>`;
+  }catch(e){ $("aMsg").innerHTML = `<div class="alert">Não foi possível verificar agora: ${esc(e.message||e)}</div>`; }
+}
+async function aBaixar(){
+  try{
+    const todos = await aTodos();
+    baixar(`auditoria-sorteio-tvtec-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify({ formato:"tvtec-sorteio-registro-auditoria", geradoEm:new Date().toISOString(), regra:"hash = sha256(seq|ts_txt|evento|dados|prev_hash)", eventos:todos }, null, 2), "application/json");
+  }catch(e){ $("aMsg").innerHTML = `<div class="alert">Não foi possível baixar agora: ${esc(e.message||e)}</div>`; }
+}
+
 $("rBuscar").onclick = rBuscar;
 $("rSortear").onclick = rSortear;
 $("rBusca").oninput = rRenderLista;
@@ -996,9 +1082,11 @@ $("rCopiar").onclick = async () => {
   const u = `${location.origin}${location.pathname}?verificar=${R.res.id}`;
   try{ await navigator.clipboard.writeText(u); alert("Link de verificação copiado:\n" + u); }catch(e){ prompt("Copie o link:", u); }
 };
-$("rNovo").onclick = () => { R.coleta = null; R.res = null; R.lista = []; $("rLink").value = ""; rMsg("rMsg1",""); rMsg("rMsg2","");
-  $("rPasso2").classList.add("off"); $("rPasso3").classList.add("off"); $("rNome").textContent = "—"; $("rLbl").textContent = "Aguardando"; $("rSub").textContent = "";
-  $("rSuplentes").innerHTML = ""; $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rVerif").innerHTML = ""; $("rCopiar").classList.add("hidden"); $("rNovo").classList.add("hidden"); window.scrollTo({top:0,behavior:"smooth"}); };
+$("rNovo").onclick = () => rLimpar(true);
+$("rLimpar").onclick = () => rLimpar(false);
+$("rLimpar2").onclick = () => rLimpar(false);
+$("aVerificar").onclick = aVerificar;
+$("aBaixar").onclick = aBaixar;
 (async () => {
   rHistorico();
   const v = new URLSearchParams(location.search).get("verificar");
