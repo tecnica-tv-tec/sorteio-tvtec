@@ -39,6 +39,9 @@ header .wrap{display:flex;gap:16px;align-items:center;justify-content:space-betw
 .hero-txt li{margin:4px 0}
 .kicker{color:var(--red);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:12px}
 @media (max-width:700px){.hero{grid-template-columns:1fr}.hero img{min-height:0;height:300px}}
+.igbox{border:2px solid var(--red);border-radius:10px;padding:4px 16px 16px;margin-bottom:12px;background:var(--soft)}
+label.chk{display:flex;gap:8px;align-items:center;font-weight:500}
+details summary{cursor:pointer;color:var(--muted);font-size:14px;margin:8px 0}
 nav{display:flex;gap:4px;flex-wrap:wrap;margin:18px 0 12px}
 nav button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit}
 nav button.on{background:var(--red);color:var(--red-ink);border-color:var(--red)}
@@ -152,10 +155,22 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
   <!-- 2. PARTICIPANTES -->
   <section class="card tab hidden" id="tab-participantes">
     <h2>Participantes</h2>
-    <p class="sub">Sem limite de inscritos. Cole a exportação dos comentários (uma linha por comentário, com o @ do usuário no início ou na primeira coluna do CSV/planilha).</p>
+    <p class="sub">Sem limite de inscritos. Cole o link da publicação: a ferramenta lê todos os comentários direto do Instagram, pela API oficial da conta @<span class="perfilTxt"></span>.</p>
+    <div class="igbox">
+      <label for="igLink">Link da publicação do sorteio</label>
+      <input id="igLink" type="text" placeholder="https://www.instagram.com/p/XXXXXXXXX/">
+      <label class="chk"><input type="checkbox" id="igRespostas" checked> Contar também respostas a comentários</label>
+      <button class="btn" id="bBuscarIG">Buscar comentários no Instagram</button>
+      <button class="btn ghost hidden" id="bDescartarIG">Descartar coleta</button>
+      <div id="igStatus"></div>
+    </div>
+    <details id="manualBox">
+      <summary>Plano B: importar a lista manualmente</summary>
+      <p class="hint">Uma linha por comentário, com o @ do usuário no início ou na primeira coluna do CSV/planilha.</p>
     <label for="tComentarios">Comentários da publicação</label>
     <textarea id="tComentarios" placeholder="@maria.silva Quero muito essa camisa! @amigo1&#10;joao_galo, Vai Galo do Japi!&#10;@ana.ju	Parabéns TVTEC 30 anos"></textarea>
     <input type="file" id="fComentarios" accept=".txt,.csv,.tsv" class="hint">
+    </details>
     <div id="boxSeguidores">
       <label for="tSeguidores">Lista de seguidores de @<span class="perfilTxt"></span></label>
       <textarea id="tSeguidores" placeholder="maria.silva&#10;joao_galo&#10;..."></textarea>
@@ -269,7 +284,7 @@ for i in range(k):
     out.append(L[aj])
 print(out)  # deve ser igual a r["resultado"]</pre>
     <h3>Sobre a coleta de comentários e seguidores</h3>
-    <p class="hint">O Instagram não permite ler comentários ou seguidores de fora sem login oficial na API da Meta. Por isso a ferramenta recebe a exportação (de um exportador de comentários, da Central de Contas ou copiada manualmente) e registra no log o hash exato do que foi importado. Ferramentas de mercado como Sorteiogram, AppSorteos, Simpliers e Comment Picker seguem o mesmo princípio de importar os comentários e gerar certificado; esta adiciona compromisso criptográfico, semente pública e verificação independente.</p>
+    <p class="hint">Os comentários são lidos pela <b>API oficial do Instagram</b>, autorizada pela própria conta da emissora — sem sites de terceiros. Cada leitura vira uma <b>coleta imutável</b> no servidor da TVTEC (não pode ser alterada nem apagada), com data, hora, total de comentários e hash. A verificação confere que a lista sorteada é exatamente “quem comentou na coleta oficial, menos as exclusões registradas com motivo”. Se o ganhador não seguir o perfil, a desclassificação também fica registrada. A importação manual continua disponível como plano B.</p>
   </section>
 </main>
 
@@ -300,6 +315,7 @@ function novoEstado(){
       regras:"Para participar: 1) seguir o perfil @tvtecjundiai; 2) comentar na publicação oficial do sorteio. Cada pessoa tem 1 chance, independente do número de comentários. Perfis falsos, de sorteio ou de funcionários da emissora não participam. O ganhador será contatado pelo perfil oficial e terá 7 dias para responder; caso contrário, assume o próximo suplente." },
     raw: { comentarios:"", seguidores:"", excluir:"" },
     proc: null,           // resultado do processamento (antes de congelar)
+    coleta: null,         // coleta oficial do Instagram (id, hash, data)
     congelado: false, lista: [], listaHash: null, stats: null, exclusoes: [],
     segredo: null, compromisso: null,
     sementePublica: null, sementeFinal: null, quantidade: 0, resultado: null, situacao: [],
@@ -402,6 +418,56 @@ async function sortearIndices(lista, semente, k){
   return out;
 }
 
+/* ---------- coleta oficial do Instagram ---------- */
+const API_IG = "https://qjedvtmoqcarhkkbausc.supabase.co/functions/v1/sorteio-instagram";
+const RE_LINK_IG = /instagram\.com\/(?:[A-Za-z0-9._]+\/)?(?:p|reel|reels|tv)\/[A-Za-z0-9_-]+/;
+function igMsg(html, tipo=""){ $("igStatus").innerHTML = html ? `<div class="alert ${tipo}">${html}</div>` : ""; }
+async function buscarIG(){
+  if(S.congelado) return;
+  const link = $("igLink").value.trim();
+  if(!RE_LINK_IG.test(link)){ igMsg("Cole o link de uma publicação do Instagram, ex.: https://www.instagram.com/p/XXXXXXXXX/"); return; }
+  const resp = $("igRespostas").checked;
+  $("bBuscarIG").disabled = true;
+  igMsg("Lendo os comentários no Instagram… publicações com muitos comentários podem levar alguns minutos. Não feche a página.");
+  try{
+    const r = await fetch(`${API_IG}?url=${encodeURIComponent(link)}&respostas=${resp?1:0}`);
+    const j = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(j.erro || `Falha na coleta (HTTP ${r.status}).`);
+    const h = await sha256(JSON.stringify(j.comentarios));
+    if(h !== j.hash) throw new Error("A conferência do hash da coleta falhou. Tente novamente.");
+    S.coleta = { id:j.coleta_id, coletadoEm:j.coletado_em, conta:j.conta, permalink:j.media.permalink, mediaId:j.media.id,
+      publicadoEm:j.media.timestamp, comentariosInformadosInstagram:j.media.comments_count, totalColetado:j.total,
+      incluiRespostas:j.inclui_respostas, hash:j.hash };
+    S.raw.comentarios = j.comentarios.map(c => `@${c.username}\t${String(c.text||"").replace(/[\t\r\n]+/g," ")}`).join("\n");
+    $("tComentarios").value = S.raw.comentarios;
+    if(!$("cPost").value) { $("cPost").value = j.media.permalink; lerConfig(); }
+    salvar(); processar(); renderColeta();
+  }catch(e){
+    igMsg(esc(e.message || String(e)));
+  }finally{ $("bBuscarIG").disabled = false; }
+}
+function descartarIG(){
+  if(S.congelado || !S.coleta) return;
+  if(!confirm("Descartar a coleta do Instagram? A coleta continua registrada no servidor; apenas deixa de ser usada aqui.")) return;
+  S.coleta = null; S.raw.comentarios = ""; S.proc = null; salvar(); renderTudo();
+}
+function renderColeta(){
+  const c = S.coleta;
+  $("bDescartarIG").classList.toggle("hidden", !c || S.congelado);
+  $("igLink").disabled = $("igRespostas").disabled = $("bBuscarIG").disabled = S.congelado || !!c;
+  $("tComentarios").readOnly = !!c;
+  if(!c){ if(!S.congelado) igMsg(""); return; }
+  $("igLink").value = c.permalink;
+  const f = n => n==null ? "—" : Number(n).toLocaleString("pt-BR");
+  const avisos = [];
+  if(normUser(c.conta) !== normUser(S.config.perfil)) avisos.push(`A conta conectada é @${esc(c.conta)}, diferente do perfil organizador @${esc(S.config.perfil)}.`);
+  if(c.comentariosInformadosInstagram != null && c.comentariosInformadosInstagram !== c.totalColetado)
+    avisos.push(`O Instagram informa ${f(c.comentariosInformadosInstagram)} comentários e foram lidos ${f(c.totalColetado)}. Diferenças pequenas são normais (comentários ocultos, filtrados como spam ou apagados pelo autor${c.incluiRespostas?"":"; respostas não incluídas"}).`);
+  igMsg(`<b>Coleta oficial concluída.</b> ${f(c.totalColetado)} comentários lidos de @${esc(c.conta)} em ${new Date(c.coletadoEm).toLocaleString("pt-BR")}.<br>
+    Código da coleta: <code>${esc(c.id)}</code><br>Hash da coleta: <span class="hash" style="display:block;margin-top:4px">${esc(c.hash)}</span>
+    ${avisos.length ? "<br><b>Atenção:</b> " + avisos.join("<br>") : ""}`, "ok");
+}
+
 /* ---------- ações ---------- */
 function lerConfig(){
   if(S.congelado) return;
@@ -422,6 +488,7 @@ async function congelar(){
   S.congelado = true;
   const hComent = await sha256(S.raw.comentarios), hSeg = await sha256(S.raw.seguidores);
   await registrar("REGRAS_DEFINIDAS", { ...S.config, algoritmo: ALG });
+  if(S.coleta) await registrar("COLETA_INSTAGRAM", S.coleta);
   await registrar("DADOS_IMPORTADOS", { hashComentariosBrutos:hComent, hashSeguidoresBrutos: S.config.seguir==="lista" ? hSeg : null });
   await registrar("EXCLUSOES_APLICADAS", { exclusoes: S.exclusoes });
   await registrar("LISTA_CONGELADA", { estatisticas: S.stats, listaHash: S.listaHash });
@@ -474,7 +541,7 @@ async function decidir(i, acao){
 }
 function relatorio(){
   return { formato:"tvtec-sorteio-auditoria", versao:1, algoritmo:ALG, sessao:S.sessao, criadoEm:S.criadoEm, geradoEm:new Date().toISOString(),
-    config:S.config, estatisticas:S.stats, exclusoes:S.exclusoes, listaHash:S.listaHash, compromisso:S.compromisso,
+    config:S.config, coleta:S.coleta, estatisticas:S.stats, exclusoes:S.exclusoes, listaHash:S.listaHash, compromisso:S.compromisso,
     segredo: S.resultado ? S.segredo : null, sementePublica:S.sementePublica, sementeFinal:S.sementeFinal,
     quantidade:S.quantidade, resultado:S.resultado, situacao:S.situacao, lista:S.lista, log:S.log };
 }
@@ -489,6 +556,28 @@ function baixar(nome, conteudo, tipo){
 async function verificar(r){
   const out = []; const ok = (c, t, d="") => out.push({c:!!c, t, d});
   ok(r && r.formato === "tvtec-sorteio-auditoria", "Formato do relatório reconhecido");
+  if(r.coleta){
+    const evC = (r.log||[]).find(e => e.evento === "COLETA_INSTAGRAM");
+    ok(evC && evC.dados.hash === r.coleta.hash, "Coleta do Instagram registrada no log", `coleta ${r.coleta.id}`);
+    try{
+      const resp = await fetch(`${API_IG}?coleta=${encodeURIComponent(r.coleta.id)}`);
+      const srv = await resp.json();
+      if(!resp.ok) throw new Error(srv.erro || resp.status);
+      const hd = await sha256(JSON.stringify(srv.dados));
+      ok(srv.hash === r.coleta.hash && hd === srv.hash, "Coleta confere com o registro imutável no servidor",
+        `${Number(srv.total_coletado).toLocaleString("pt-BR")} comentários de @${srv.conta} coletados em ${new Date(srv.coletado_em).toLocaleString("pt-BR")}`);
+      const bruto = srv.dados.map(c => `@${c.username}\t${String(c.text||"").replace(/[\t\r\n]+/g," ")}`).join("\n");
+      const evD = (r.log||[]).find(e => e.evento === "DADOS_IMPORTADOS");
+      ok(evD && evD.dados.hashComentariosBrutos === await sha256(bruto), "Lista importada é exatamente a coleta oficial (nada adicionado à mão)");
+      if(r.config && r.config.seguir !== "lista"){
+        const pc = parseComentarios(bruto);
+        const excl = new Set((r.exclusoes||[]).map(e => e.usuario));
+        const esperado = [...pc.mapa.keys()].filter(u => !excl.has(u)).sort((a,b) => a < b ? -1 : a > b ? 1 : 0);
+        ok(JSON.stringify(esperado) === JSON.stringify(r.lista || []), "Lista de participantes = comentaristas da coleta − exclusões registradas",
+          `${esperado.length.toLocaleString("pt-BR")} participantes recalculados`);
+      }
+    }catch(e){ ok(false, "Consulta da coleta no servidor", "Não foi possível consultar: " + (e.message || e)); }
+  }
   // cadeia
   let prev = "0".repeat(64), cadeia = true, quebra = "";
   for(const e of r.log||[]){
@@ -594,7 +683,7 @@ function renderCert(){
   <p>Semente final</p><div class="hash">${S.sementeFinal}</div><p>Último hash do log (${S.log.length} eventos)</p><div class="hash">${S.log[S.log.length-1].hash}</div>
   <p>Algoritmo: ${esc(ALG)}. Emitido em ${new Date().toLocaleString("pt-BR")}.</p>`;
 }
-function renderTudo(){ renderConfig(); renderParticipantes(); renderSorteio(); renderLog(); renderHist(); renderCert(); }
+function renderTudo(){ renderConfig(); renderParticipantes(); renderColeta();renderSorteio(); renderLog(); renderHist(); renderCert(); }
 
 /* ---------- eventos ---------- */
 $("nav").addEventListener("click", e => {
@@ -608,6 +697,8 @@ $("nav").addEventListener("click", e => {
 function lerArquivo(inp, alvo){ inp.addEventListener("change", () => { const f = inp.files[0]; if(!f) return; const r = new FileReader(); r.onload = () => { $(alvo).value = r.result; }; r.readAsText(f, "utf-8"); }); }
 lerArquivo($("fComentarios"), "tComentarios"); lerArquivo($("fSeguidores"), "tSeguidores");
 $("bProcessar").onclick = processar;
+$("bBuscarIG").onclick = buscarIG;
+$("bDescartarIG").onclick = descartarIG;
 $("busca").oninput = () => renderLista(S.congelado ? S.lista : (S.proc ? S.proc.lista : []));
 $("bCsv").onclick = () => baixar(`lista-elegivel-${S.sessao.slice(0,8)}.txt`, (S.congelado ? S.lista : S.proc.lista).join("\n"), "text/plain");
 $("bCongelar").onclick = congelar;
