@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorteio TVTEC 30 Anos</title>
+<style>
+:root{
+  --bg:#f6f5f3; --card:#ffffff; --ink:#151515; --muted:#5e5e5e; --line:#e2dfda;
+  --red:#c8102e; --red-ink:#ffffff; --ok:#1d7a3a; --bad:#b3261e; --warn:#8a5a00;
+  --soft:#faf0f1; --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111111; --card:#1b1b1b; --ink:#f1f1f1; --muted:#a8a8a8; --line:#2f2f2f;
+    --red:#e2324a; --red-ink:#ffffff; --ok:#4cc276; --bad:#ff6b5e; --warn:#e0a83a; --soft:#2a1619;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111111; --card:#1b1b1b; --ink:#f1f1f1; --muted:#a8a8a8; --line:#2f2f2f;
+  --red:#e2324a; --red-ink:#ffffff; --ok:#4cc276; --bad:#ff6b5e; --warn:#e0a83a; --soft:#2a1619;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:#0d0d0d;color:#fff;border-bottom:4px solid var(--red)}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+header .wrap{display:flex;gap:16px;align-items:center;justify-content:space-between;padding-top:18px;padding-bottom:18px;flex-wrap:wrap}
+.logo{background:#fff;border-radius:10px;padding:6px 10px;display:flex;align-items:center}
+.logo img{height:52px;width:auto;display:block}
+.brand{flex:1;min-width:200px}
+.brand small{display:block;color:#bbb;letter-spacing:.08em;text-transform:uppercase;font-size:12px}
+.brand h1{margin:2px 0 0;font-size:22px;line-height:1.2}
+.badge30{border:2px solid var(--red);border-radius:999px;padding:4px 12px;font-weight:700;color:#fff;white-space:nowrap}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin:18px 0 12px}
+nav button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.on{background:var(--red);color:var(--red-ink);border-color:var(--red)}
+nav button:disabled{opacity:.45;cursor:not-allowed}
+section.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+h2{margin:0 0 4px;font-size:19px} h3{margin:18px 0 6px;font-size:15px}
+p.sub{margin:0 0 14px;color:var(--muted)}
+label{display:block;font-weight:600;margin:12px 0 4px;font-size:14px}
+input[type=text],input[type=number],input[type=datetime-local],textarea,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{min-height:160px;font-family:var(--mono);font-size:13px;resize:vertical}
+input:disabled,textarea:disabled,select:disabled{opacity:.6}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+@media (max-width:700px){.grid2{grid-template-columns:1fr}}
+.btn{display:inline-block;border:0;background:var(--red);color:var(--red-ink);padding:10px 16px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;margin:12px 8px 0 0}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.hint{font-size:13px;color:var(--muted);margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:14px 0}
+.stat{border:1px solid var(--line);border-radius:8px;padding:10px}
+.stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.hash{font-family:var(--mono);font-size:12px;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px}
+.alert{border-left:4px solid var(--red);background:var(--soft);padding:10px 12px;border-radius:6px;margin:12px 0;font-size:14px}
+.alert.ok{border-color:var(--ok)}
+.list{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;font-family:var(--mono);font-size:13px}
+.list div{padding:4px 10px;border-bottom:1px solid var(--line)}
+.stage{text-align:center;padding:28px 10px;border:2px dashed var(--line);border-radius:12px;margin:16px 0}
+.stage .name{font-size:clamp(26px,6vw,46px);font-weight:800;color:var(--red);word-break:break-all;min-height:1.3em}
+.stage .lbl{color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line)}
+.tag.ok{color:var(--ok);border-color:var(--ok)} .tag.bad{color:var(--bad);border-color:var(--bad)} .tag.pend{color:var(--warn);border-color:var(--warn)}
+.log{font-family:var(--mono);font-size:12px}
+.log td{word-break:break-all}
+.check{padding:6px 0;border-bottom:1px solid var(--line)}
+.check .y{color:var(--ok);font-weight:700} .check .n{color:var(--bad);font-weight:700}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font-size:12px}
+.tablewrap{overflow-x:auto}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
+.hidden{display:none!important}
+#certificado{display:none}
+@media print{
+  body{background:#fff;color:#000}
+  header,nav,main,footer{display:none!important}
+  #certificado{display:block;padding:24px;font-size:13px}
+  #certificado h1{color:#c8102e}
+  #certificado .hash{background:#fff;border:1px solid #999}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="logo"><img id="logoImg" src="data:image/png;base64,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" alt="TVTEC"></div>
+    <div class="brand">
+      <small>@tvtecjundiai · Sorteio auditável</small>
+      <h1>Camiseta Paulista FC × TVTEC</h1>
+    </div>
+    <div class="badge30">30 ANOS TVTEC</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <nav id="nav">
+    <button data-tab="regras" class="on">1. Regras</button>
+    <button data-tab="participantes">2. Participantes</button>
+    <button data-tab="sorteio">3. Sorteio</button>
+    <button data-tab="auditoria">4. Auditoria</button>
+    <button data-tab="verificar">Verificar sorteio</button>
+    <button data-tab="como">Como funciona</button>
+  </nav>
+
+  <!-- 1. REGRAS -->
+  <section class="card tab" id="tab-regras">
+    <h2>Regras do sorteio</h2>
+    <p class="sub">As regras ficam gravadas no log no momento em que a lista é congelada e não podem mais ser alteradas.</p>
+    <div class="grid2">
+      <div><label for="cTitulo">Nome do sorteio</label><input id="cTitulo" type="text"></div>
+      <div><label for="cPerfil">Perfil organizador (Instagram)</label><input id="cPerfil" type="text"></div>
+      <div><label for="cPremio">Prêmio</label><input id="cPremio" type="text"></div>
+      <div><label for="cPost">Link da publicação</label><input id="cPost" type="text" placeholder="https://www.instagram.com/p/..."></div>
+      <div><label for="cData">Data/hora prevista do sorteio</label><input id="cData" type="datetime-local"></div>
+      <div><label for="cSuplentes">Quantidade de suplentes</label><input id="cSuplentes" type="number" min="0" max="50" value="5"></div>
+    </div>
+    <label for="cSeguir">Como comprovar que a pessoa segue o perfil</label>
+    <select id="cSeguir">
+      <option value="conferencia">Conferir o ganhador na hora (não segue → desclassificado, assume o próximo suplente)</option>
+      <option value="lista">Cruzar com a lista de seguidores exportada (só entra quem estiver nela)</option>
+    </select>
+    <label for="cRegras">Regulamento (texto livre)</label>
+    <textarea id="cRegras" style="min-height:120px;font-family:inherit;font-size:14px"></textarea>
+    <div class="alert"><b>Regras fixas de neutralidade (não editáveis):</b> 1 chance por pessoa, independente de quantos comentários fizer · nomes normalizados (sem @, minúsculas) e ordenados de forma neutra · o próprio perfil organizador é excluído · toda exclusão manual exige motivo e fica no log.</div>
+  </section>
+
+  <!-- 2. PARTICIPANTES -->
+  <section class="card tab hidden" id="tab-participantes">
+    <h2>Participantes</h2>
+    <p class="sub">Sem limite de inscritos. Cole a exportação dos comentários (uma linha por comentário, com o @ do usuário no início ou na primeira coluna do CSV/planilha).</p>
+    <label for="tComentarios">Comentários da publicação</label>
+    <textarea id="tComentarios" placeholder="@maria.silva Quero muito essa camisa! @amigo1&#10;joao_galo, Vai Galo do Japi!&#10;@ana.ju	Parabéns TVTEC 30 anos"></textarea>
+    <input type="file" id="fComentarios" accept=".txt,.csv,.tsv" class="hint">
+    <div id="boxSeguidores">
+      <label for="tSeguidores">Lista de seguidores de @<span class="perfilTxt"></span></label>
+      <textarea id="tSeguidores" placeholder="maria.silva&#10;joao_galo&#10;..."></textarea>
+      <input type="file" id="fSeguidores" accept=".txt,.csv,.tsv" class="hint">
+    </div>
+    <label for="tExcluir">Exclusões manuais (opcional) — formato: <code>usuario | motivo</code></label>
+    <textarea id="tExcluir" style="min-height:80px" placeholder="fulano.funcionario | Funcionário da emissora (regulamento item 4)"></textarea>
+    <button class="btn ghost" id="bProcessar">Processar lista</button>
+
+    <div id="resumo" class="hidden">
+      <div class="stats" id="stats"></div>
+      <div id="avisoExcl"></div>
+      <label for="busca">Lista elegível (ordenada) — buscar</label>
+      <input type="text" id="busca" placeholder="digite um @ para conferir se está na lista">
+      <div class="list" id="lista"></div>
+      <div class="hint" id="listaInfo"></div>
+      <button class="btn ghost" id="bCsv">Baixar lista elegível (.txt)</button>
+      <button class="btn" id="bCongelar">Congelar lista e gerar compromisso</button>
+    </div>
+
+    <div id="congelado" class="hidden">
+      <div class="alert ok"><b>Lista congelada.</b> Publique os dois códigos abaixo (story, comentário fixado ou site) <b>antes</b> do sorteio. Eles provam que a lista e a semente secreta não foram trocadas depois.</div>
+      <label>Hash SHA-256 da lista elegível</label><div class="hash" id="hLista"></div>
+      <label>Compromisso da semente secreta (SHA-256 do segredo)</label><div class="hash" id="hCommit"></div>
+      <button class="btn ghost" id="bCopiarPub">Copiar texto para publicar</button>
+    </div>
+  </section>
+
+  <!-- 3. SORTEIO -->
+  <section class="card tab hidden" id="tab-sorteio">
+    <h2>Sorteio</h2>
+    <p class="sub">O resultado vem de três ingredientes: a lista congelada, o segredo já comprometido e uma <b>semente pública</b> que ninguém conhece antes — por exemplo, o 1º prêmio da Loteria Federal de um concurso futuro, anunciado com antecedência.</p>
+    <div id="sorteioBloqueado" class="alert">Congele a lista na etapa 2 antes de sortear.</div>
+    <div id="sorteioForm" class="hidden">
+      <label for="sPublica">Semente pública</label>
+      <input id="sPublica" type="text" placeholder="Ex.: Loteria Federal concurso 6100 - 1º prêmio 48213">
+      <div class="hint">Digite exatamente como divulgado. Qualquer pessoa usará esse mesmo texto para refazer o cálculo.</div>
+      <button class="btn" id="bSortear">Realizar sorteio</button>
+    </div>
+    <div class="stage">
+      <div class="lbl" id="stageLbl">Aguardando</div>
+      <div class="name" id="stageName">—</div>
+      <div class="hint" id="stageHint"></div>
+    </div>
+    <div id="resultadoBox" class="hidden">
+      <h3>Resultado e conferência</h3>
+      <p class="hint">A ordem abaixo é definitiva. Se o ganhador não cumprir as regras (ex.: não segue o perfil, comentário inválido), desclassifique informando o motivo — o próximo da lista assume automaticamente.</p>
+      <div class="tablewrap"><table><thead><tr><th>#</th><th>Usuário</th><th>Situação</th><th>Ações</th></tr></thead><tbody id="tResultado"></tbody></table></div>
+      <button class="btn ghost" id="bCert">Imprimir certificado</button>
+    </div>
+  </section>
+
+  <!-- 4. AUDITORIA -->
+  <section class="card tab hidden" id="tab-auditoria">
+    <h2>Log de auditoria</h2>
+    <p class="sub">Cada evento guarda o hash do evento anterior (cadeia de hashes). Alterar, apagar ou reordenar qualquer linha quebra a cadeia e é detectado na verificação.</p>
+    <div class="tablewrap"><table class="log"><thead><tr><th>#</th><th>Data/hora (UTC)</th><th>Evento</th><th>Dados</th><th>Hash</th></tr></thead><tbody id="tLog"></tbody></table></div>
+    <button class="btn" id="bExport">Baixar relatório de auditoria (.json)</button>
+    <button class="btn ghost" id="bReset">Novo sorteio (arquivar este)</button>
+    <h3>Sorteios arquivados neste navegador</h3>
+    <div id="historico" class="hint">Nenhum.</div>
+  </section>
+
+  <!-- VERIFICAR -->
+  <section class="card tab hidden" id="tab-verificar">
+    <h2>Verificar um sorteio</h2>
+    <p class="sub">Qualquer pessoa pode abrir o relatório .json publicado e conferir, de forma independente, que o resultado é exatamente o que o algoritmo produz.</p>
+    <input type="file" id="fVerif" accept=".json">
+    <button class="btn" id="bVerif">Verificar relatório</button>
+    <div id="verifOut"></div>
+  </section>
+
+  <!-- COMO FUNCIONA -->
+  <section class="card tab hidden" id="tab-como">
+    <h2>Como funciona (e por que ninguém é privilegiado)</h2>
+    <h3>Fluxo</h3>
+    <ol>
+      <li><b>Regras</b> definidas e gravadas no log.</li>
+      <li><b>Lista</b> importada, limpa (duplicados removidos, 1 chance por pessoa) e ordenada por código de caracteres — ordem neutra, sem relação com horário do comentário ou popularidade.</li>
+      <li><b>Congelamento</b>: o sistema calcula o SHA-256 da lista e gera um segredo aleatório (gerador criptográfico do navegador). Só o hash do segredo é exibido — é o “envelope lacrado”.</li>
+      <li><b>Semente pública</b>: um número que ninguém conhece no momento do congelamento (ex.: Loteria Federal futura).</li>
+      <li><b>Sorteio</b>: <code>semente = SHA256(hashLista | segredo | sementePública)</code>. A partir dela são gerados números com SHA-256 e amostragem por rejeição (sem viés de módulo), aplicados num embaralhamento Fisher–Yates parcial. O ganhador e os suplentes saem dessa ordem.</li>
+      <li><b>Relatório</b>: tudo é exportado — lista, segredo revelado, semente, resultado e log encadeado.</li>
+    </ol>
+    <h3>Garantias</h3>
+    <ul>
+      <li>O organizador não pode escolher o ganhador: ao congelar, ainda não conhece a semente pública.</li>
+      <li>O organizador não pode trocar o segredo depois: o compromisso publicado não bateria.</li>
+      <li>Ninguém pode incluir/remover participante depois: o hash da lista publicado não bateria.</li>
+      <li>A animação na tela é só visual; o resultado é calculado antes e pode ser refeito por qualquer pessoa.</li>
+    </ul>
+    <h3>Verificação independente em Python</h3>
+<pre>import hashlib, json
+r = json.load(open("auditoria.json", encoding="utf-8"))
+L = r["lista"]
+assert hashlib.sha256("\n".join(L).encode()).hexdigest() == r["listaHash"]
+assert hashlib.sha256(r["segredo"].encode()).hexdigest() == r["compromisso"]
+seed = hashlib.sha256(f'{r["listaHash"]}|{r["segredo"]}|{r["sementePublica"]}'.encode()).hexdigest()
+c = 0
+def rnd(m):
+    global c
+    lim = (1 &lt;&lt; 256) - ((1 &lt;&lt; 256) % m)
+    while True:
+        h = int(hashlib.sha256(f"{seed}:{c}".encode()).hexdigest(), 16); c += 1
+        if h &lt; lim: return h % m
+N, k, a, out = len(L), r["quantidade"], {}, []
+for i in range(k):
+    j = i + rnd(N - i)
+    ai, aj = a.get(i, i), a.get(j, j)
+    a[i], a[j] = aj, ai
+    out.append(L[aj])
+print(out)  # deve ser igual a r["resultado"]</pre>
+    <h3>Sobre a coleta de comentários e seguidores</h3>
+    <p class="hint">O Instagram não permite ler comentários ou seguidores de fora sem login oficial na API da Meta. Por isso a ferramenta recebe a exportação (de um exportador de comentários, da Central de Contas ou copiada manualmente) e registra no log o hash exato do que foi importado. Ferramentas de mercado como Sorteiogram, AppSorteos, Simpliers e Comment Picker seguem o mesmo princípio de importar os comentários e gerar certificado; esta adiciona compromisso criptográfico, semente pública e verificação independente.</p>
+  </section>
+</main>
+
+<div id="certificado"></div>
+<footer class="wrap">Sorteio auditável · processamento 100% local no navegador · algoritmo <span id="algVer"></span></footer>
+
+<script>
+"use strict";
+const ALG = "tvtec-sorteio-v1 (SHA-256, rejeição, Fisher-Yates parcial)";
+const KEY = "sorteio-tvtec-v1", KEY_HIST = "sorteio-tvtec-historico";
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder();
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function sha256(str){
+  const b = await crypto.subtle.digest("SHA-256", enc.encode(str));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,"0")).join("");
+}
+function randHex(n){ const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x=>x.toString(16).padStart(2,"0")).join(""); }
+
+/* ---------- estado ---------- */
+function novoEstado(){
+  return {
+    sessao: (crypto.randomUUID ? crypto.randomUUID() : randHex(16)),
+    criadoEm: new Date().toISOString(),
+    config: { titulo:"Sorteio Camiseta Paulista FC – 30 anos TVTEC", perfil:"tvtecjundiai",
+      premio:"1 camiseta oficial do Paulista Futebol Clube com o logotipo da TVTEC (edição 30 anos)",
+      post:"", data:"", suplentes:5, seguir:"conferencia",
+      regras:"Para participar: 1) seguir o perfil @tvtecjundiai; 2) comentar na publicação oficial do sorteio. Cada pessoa tem 1 chance, independente do número de comentários. Perfis falsos, de sorteio ou de funcionários da emissora não participam. O ganhador será contatado pelo perfil oficial e terá 7 dias para responder; caso contrário, assume o próximo suplente." },
+    raw: { comentarios:"", seguidores:"", excluir:"" },
+    proc: null,           // resultado do processamento (antes de congelar)
+    congelado: false, lista: [], listaHash: null, stats: null, exclusoes: [],
+    segredo: null, compromisso: null,
+    sementePublica: null, sementeFinal: null, quantidade: 0, resultado: null, situacao: [],
+    log: []
+  };
+}
+let S = novoEstado();
+function salvar(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ console.warn("Não foi possível salvar localmente", e); } }
+function carregar(){ try{ const t = localStorage.getItem(KEY); if(t){ const o = JSON.parse(t); if(o && o.sessao) S = Object.assign(novoEstado(), o); } }catch(e){} }
+
+/* ---------- log com cadeia de hashes ---------- */
+let filaLog = Promise.resolve();
+const canon = e => JSON.stringify({seq:e.seq, ts:e.ts, evento:e.evento, dados:e.dados, prevHash:e.prevHash});
+function registrar(evento, dados={}){
+  filaLog = filaLog.then(async () => {
+    const prev = S.log.length ? S.log[S.log.length-1].hash : "0".repeat(64);
+    const e = { seq:S.log.length+1, ts:new Date().toISOString(), evento, dados, prevHash:prev };
+    e.hash = await sha256(canon(e));
+    S.log.push(e); salvar(); renderLog();
+  });
+  return filaLog;
+}
+
+/* ---------- parsing ---------- */
+const RE_USER = /^[a-z0-9._]{1,30}$/;
+function normUser(s){ return String(s||"").trim().replace(/^@+/,"").toLowerCase(); }
+function primeiroCampo(linha){
+  const t = linha.trim(); if(!t) return null;
+  const partes = t.split(/[\t,;]/);
+  let u = partes[0].trim();
+  if(partes.length === 1){
+    const tok = t.split(/\s+/);
+    // texto livre: exige @ no início, a não ser que a linha seja só o nome de usuário
+    if(tok.length > 1 && !tok[0].startsWith("@")) return null;
+    u = tok[0];
+  }
+  return normUser(u.replace(/^"|"$/g,""));
+}
+function parseComentarios(txt){
+  const mapa = new Map(); let linhas=0, invalidas=0;
+  for(const l of txt.split(/\r?\n/)){
+    if(!l.trim()) continue; linhas++;
+    const u = primeiroCampo(l);
+    if(!u || !RE_USER.test(u) || u==="username" || u==="usuario" || u==="usuário"){ invalidas++; continue; }
+    mapa.set(u, (mapa.get(u)||0)+1);
+  }
+  return { mapa, linhas, invalidas };
+}
+function parseSet(txt){ const s = new Set(); for(const l of txt.split(/\r?\n/)){ const u = primeiroCampo(l); if(u && RE_USER.test(u)) s.add(u); } return s; }
+function parseExcl(txt){
+  const out = [];
+  for(const l of txt.split(/\r?\n/)){ if(!l.trim()) continue; const [u, ...m] = l.split("|"); const nu = normUser(u); if(RE_USER.test(nu)) out.push({usuario:nu, motivo:(m.join("|").trim()||"")}); }
+  return out;
+}
+
+function processar(){
+  lerConfig();
+  const raw = S.raw = { comentarios:$("tComentarios").value, seguidores:$("tSeguidores").value, excluir:$("tExcluir").value };
+  const c = parseComentarios(raw.comentarios);
+  const exc = parseExcl(raw.excluir);
+  const semMotivo = exc.filter(e => !e.motivo);
+  if(semMotivo.length){ alert("Toda exclusão precisa de motivo. Sem motivo: " + semMotivo.map(e=>"@"+e.usuario).join(", ")); return; }
+  const perfil = normUser(S.config.perfil);
+  const exclSet = new Map(exc.map(e => [e.usuario, e.motivo]));
+  exclSet.set(perfil, "Perfil organizador");
+  const usaLista = S.config.seguir === "lista";
+  const seg = usaLista ? parseSet(raw.seguidores) : null;
+  if(usaLista && seg.size === 0){ alert("Modo 'cruzar com lista de seguidores' selecionado, mas a lista de seguidores está vazia."); return; }
+  let naoSeg = 0; const exclAplicadas = [];
+  const elegiveis = [];
+  for(const u of c.mapa.keys()){
+    if(exclSet.has(u)){ exclAplicadas.push({usuario:u, motivo:exclSet.get(u)}); continue; }
+    if(usaLista && !seg.has(u)){ naoSeg++; continue; }
+    elegiveis.push(u);
+  }
+  elegiveis.sort((a,b) => a < b ? -1 : a > b ? 1 : 0);   // ordem por código de caractere (independe de idioma)
+  const totalValidos = [...c.mapa.values()].reduce((a,b)=>a+b,0);
+  S.proc = { lista: elegiveis, exclusoes: exclAplicadas,
+    stats: { linhasImportadas:c.linhas, linhasInvalidas:c.invalidas, comentariosValidos:totalValidos,
+      pessoasUnicas:c.mapa.size, comentariosRepetidos: totalValidos - c.mapa.size,
+      seguidoresImportados: usaLista ? seg.size : null, naoSeguidores: usaLista ? naoSeg : null,
+      excluidos: exclAplicadas.length, elegiveis: elegiveis.length } };
+  salvar(); renderParticipantes();
+}
+
+/* ---------- algoritmo de sorteio (determinístico) ---------- */
+async function gerarSemente(listaHash, segredo, publica){ return sha256(`${listaHash}|${segredo}|${publica}`); }
+async function sortearIndices(lista, semente, k){
+  const N = lista.length; const DOIS256 = 1n << 256n; let c = 0;
+  async function rnd(m){
+    const M = BigInt(m), lim = DOIS256 - (DOIS256 % M);
+    for(;;){ const h = BigInt("0x" + await sha256(`${semente}:${c}`)); c++; if(h < lim) return Number(h % M); }
+  }
+  const a = new Map(), out = [];
+  for(let i=0;i<k;i++){
+    const j = i + await rnd(N - i);
+    const ai = a.has(i) ? a.get(i) : i, aj = a.has(j) ? a.get(j) : j;
+    a.set(i, aj); a.set(j, ai); out.push(lista[aj]);
+  }
+  return out;
+}
+
+/* ---------- ações ---------- */
+function lerConfig(){
+  if(S.congelado) return;
+  S.config = { titulo:$("cTitulo").value.trim(), perfil:normUser($("cPerfil").value), premio:$("cPremio").value.trim(),
+    post:$("cPost").value.trim(), data:$("cData").value, suplentes:Math.max(0, Math.min(50, parseInt($("cSuplentes").value)||0)),
+    seguir:$("cSeguir").value, regras:$("cRegras").value.trim() };
+  salvar();
+}
+async function congelar(){
+  if(!S.proc || !S.proc.lista.length){ alert("Nenhum participante elegível."); return; }
+  if(!S.config.titulo || !S.config.premio){ alert("Preencha nome do sorteio e prêmio na etapa 1."); return; }
+  if(!confirm(`Congelar ${S.proc.lista.length.toLocaleString("pt-BR")} participantes? Depois disso regras e lista não podem mais ser alteradas.`)) return;
+  lerConfig();
+  S.lista = S.proc.lista; S.stats = S.proc.stats; S.exclusoes = S.proc.exclusoes;
+  S.listaHash = await sha256(S.lista.join("\n"));
+  S.segredo = randHex(32);
+  S.compromisso = await sha256(S.segredo);
+  S.congelado = true;
+  const hComent = await sha256(S.raw.comentarios), hSeg = await sha256(S.raw.seguidores);
+  await registrar("REGRAS_DEFINIDAS", { ...S.config, algoritmo: ALG });
+  await registrar("DADOS_IMPORTADOS", { hashComentariosBrutos:hComent, hashSeguidoresBrutos: S.config.seguir==="lista" ? hSeg : null });
+  await registrar("EXCLUSOES_APLICADAS", { exclusoes: S.exclusoes });
+  await registrar("LISTA_CONGELADA", { estatisticas: S.stats, listaHash: S.listaHash });
+  await registrar("COMPROMISSO_SEMENTE", { compromisso: S.compromisso });
+  S.proc = null; S.raw = { comentarios:"", seguidores:"", excluir:"" };  // dados brutos já representados por hash
+  salvar(); renderTudo();
+}
+async function realizarSorteio(){
+  const pub = $("sPublica").value.trim();
+  if(!pub){ alert("Informe a semente pública."); return; }
+  if(S.resultado) return;
+  if(!confirm(`Confirmar semente pública:\n\n"${pub}"\n\nO sorteio será realizado e não poderá ser refeito.`)) return;
+  $("bSortear").disabled = true;
+  S.sementePublica = pub;
+  await registrar("SEMENTE_PUBLICA_INFORMADA", { sementePublica: pub });
+  await registrar("SEGREDO_REVELADO", { segredo: S.segredo });
+  S.sementeFinal = await gerarSemente(S.listaHash, S.segredo, pub);
+  S.quantidade = Math.min(S.lista.length, 1 + S.config.suplentes);
+  const res = await sortearIndices(S.lista, S.sementeFinal, S.quantidade);
+  await animar(res[0]);
+  S.resultado = res;
+  S.situacao = res.map(() => ({ status:"pendente", motivo:"" }));
+  await registrar("SORTEIO_REALIZADO", { sementeFinal:S.sementeFinal, totalParticipantes:S.lista.length, quantidade:S.quantidade, resultado:res });
+  salvar(); renderTudo();
+}
+function animar(final){
+  return new Promise(res => {
+    const L = S.lista; const dur = 3500, t0 = performance.now();
+    $("stageLbl").textContent = "Sorteando…"; $("stageHint").textContent = "Animação apenas visual — o resultado já foi calculado pelo algoritmo.";
+    (function tick(t){
+      const p = (t - t0)/dur;
+      if(p >= 1){ $("stageName").textContent = "@" + final; return res(); }
+      $("stageName").textContent = "@" + L[Math.floor(Math.random()*L.length)];
+      setTimeout(() => requestAnimationFrame(tick), 40 + p*p*260);
+    })(t0);
+  });
+}
+async function decidir(i, acao){
+  if(acao === "confirmar"){
+    if(!confirm(`Confirmar @${S.resultado[i]} como GANHADOR(A)?`)) return;
+    S.situacao[i] = { status:"ganhador", motivo:"" };
+    await registrar("GANHADOR_CONFIRMADO", { posicao:i+1, usuario:S.resultado[i] });
+  } else {
+    const m = prompt(`Motivo da desclassificação de @${S.resultado[i]} (obrigatório, ficará público no log):`);
+    if(!m || !m.trim()) return;
+    S.situacao[i] = { status:"desclassificado", motivo:m.trim() };
+    await registrar("DESCLASSIFICADO", { posicao:i+1, usuario:S.resultado[i], motivo:m.trim() });
+  }
+  salvar(); renderTudo();
+}
+function relatorio(){
+  return { formato:"tvtec-sorteio-auditoria", versao:1, algoritmo:ALG, sessao:S.sessao, criadoEm:S.criadoEm, geradoEm:new Date().toISOString(),
+    config:S.config, estatisticas:S.stats, exclusoes:S.exclusoes, listaHash:S.listaHash, compromisso:S.compromisso,
+    segredo: S.resultado ? S.segredo : null, sementePublica:S.sementePublica, sementeFinal:S.sementeFinal,
+    quantidade:S.quantidade, resultado:S.resultado, situacao:S.situacao, lista:S.lista, log:S.log };
+}
+function baixar(nome, conteudo, tipo){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([conteudo], {type:tipo}));
+  a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ---------- verificação ---------- */
+async function verificar(r){
+  const out = []; const ok = (c, t, d="") => out.push({c:!!c, t, d});
+  ok(r && r.formato === "tvtec-sorteio-auditoria", "Formato do relatório reconhecido");
+  // cadeia
+  let prev = "0".repeat(64), cadeia = true, quebra = "";
+  for(const e of r.log||[]){
+    const h = await sha256(canon(e));
+    if(e.prevHash !== prev || h !== e.hash){ cadeia = false; quebra = `evento #${e.seq} (${e.evento})`; break; }
+    prev = e.hash;
+  }
+  ok(cadeia && (r.log||[]).length>0, "Cadeia de hashes do log íntegra", cadeia ? `${r.log.length} eventos` : `quebra em ${quebra}`);
+  const ev = n => (r.log||[]).find(e => e.evento === n);
+  const L = r.lista || [];
+  const ordenada = L.every((u,i) => i===0 || L[i-1] < u);
+  ok(ordenada, "Lista ordenada e sem duplicados", `${L.length.toLocaleString("pt-BR")} participantes`);
+  const hl = await sha256(L.join("\n"));
+  ok(hl === r.listaHash, "Hash da lista confere com a lista publicada", hl);
+  ok(ev("LISTA_CONGELADA") && ev("LISTA_CONGELADA").dados.listaHash === r.listaHash, "Hash da lista confere com o registrado no congelamento");
+  ok(r.segredo && await sha256(r.segredo) === r.compromisso, "Segredo revelado confere com o compromisso");
+  ok(ev("COMPROMISSO_SEMENTE") && ev("COMPROMISSO_SEMENTE").dados.compromisso === r.compromisso, "Compromisso registrado antes do sorteio");
+  const iC = (r.log||[]).findIndex(e=>e.evento==="COMPROMISSO_SEMENTE"), iP = (r.log||[]).findIndex(e=>e.evento==="SEMENTE_PUBLICA_INFORMADA"), iS = (r.log||[]).findIndex(e=>e.evento==="SORTEIO_REALIZADO");
+  ok(iC>=0 && iP>iC && iS>iP, "Ordem correta: lista congelada → semente pública → sorteio");
+  ok(ev("SEMENTE_PUBLICA_INFORMADA") && ev("SEMENTE_PUBLICA_INFORMADA").dados.sementePublica === r.sementePublica, "Semente pública confere com o log", r.sementePublica ? `"${r.sementePublica}"` : "");
+  const sf = await gerarSemente(r.listaHash, r.segredo, r.sementePublica);
+  ok(sf === r.sementeFinal, "Semente final recalculada confere", sf);
+  let refeito = [];
+  try{ refeito = await sortearIndices(L, sf, r.quantidade); }catch(e){}
+  ok(JSON.stringify(refeito) === JSON.stringify(r.resultado), "Resultado recalculado é idêntico ao publicado", refeito.map(u=>"@"+u).join(", "));
+  const rl = ev("SORTEIO_REALIZADO");
+  ok(rl && JSON.stringify(rl.dados.resultado) === JSON.stringify(r.resultado), "Resultado confere com o registrado no log");
+  return out;
+}
+
+/* ---------- render ---------- */
+function renderConfig(){
+  const c = S.config;
+  $("cTitulo").value=c.titulo; $("cPerfil").value=c.perfil; $("cPremio").value=c.premio; $("cPost").value=c.post;
+  $("cData").value=c.data; $("cSuplentes").value=c.suplentes; $("cSeguir").value=c.seguir; $("cRegras").value=c.regras;
+  for(const id of ["cTitulo","cPerfil","cPremio","cPost","cData","cSuplentes","cSeguir","cRegras"]) $(id).disabled = S.congelado;
+  document.querySelectorAll(".perfilTxt").forEach(e => e.textContent = c.perfil);
+  $("boxSeguidores").classList.toggle("hidden", c.seguir !== "lista");
+}
+function renderParticipantes(){
+  $("tComentarios").value = S.raw.comentarios; $("tSeguidores").value = S.raw.seguidores; $("tExcluir").value = S.raw.excluir;
+  for(const id of ["tComentarios","tSeguidores","tExcluir","fComentarios","fSeguidores","bProcessar"]) $(id).disabled = S.congelado;
+  const fonte = S.congelado ? { lista:S.lista, stats:S.stats, exclusoes:S.exclusoes } : S.proc;
+  $("resumo").classList.toggle("hidden", !fonte);
+  $("bCongelar").classList.toggle("hidden", S.congelado);
+  if(fonte){
+    const st = fonte.stats, f = n => n==null ? "—" : n.toLocaleString("pt-BR");
+    const itens = [["Linhas importadas",st.linhasImportadas],["Linhas inválidas",st.linhasInvalidas],["Comentários válidos",st.comentariosValidos],
+      ["Pessoas únicas",st.pessoasUnicas],["Comentários repetidos (ignorados)",st.comentariosRepetidos]];
+    if(st.seguidoresImportados!=null) itens.push(["Seguidores importados",st.seguidoresImportados],["Não seguem (fora)",st.naoSeguidores]);
+    itens.push(["Excluídos",st.excluidos],["ELEGÍVEIS",st.elegiveis]);
+    $("stats").innerHTML = itens.map(([l,v])=>`<div class="stat"><b>${f(v)}</b><span>${esc(l)}</span></div>`).join("");
+    $("avisoExcl").innerHTML = fonte.exclusoes.length ? `<div class="alert"><b>Exclusões que serão registradas no log:</b><br>${fonte.exclusoes.map(e=>`@${esc(e.usuario)} — ${esc(e.motivo)}`).join("<br>")}</div>` : "";
+    renderLista(fonte.lista);
+  }
+  $("congelado").classList.toggle("hidden", !S.congelado);
+  if(S.congelado){ $("hLista").textContent = S.listaHash; $("hCommit").textContent = S.compromisso; }
+}
+function renderLista(lista){
+  const q = normUser($("busca").value);
+  const filtrada = q ? lista.filter(u => u.includes(q)) : lista;
+  const MAX = 300;
+  $("lista").innerHTML = filtrada.slice(0,MAX).map(u => `<div>@${esc(u)}</div>`).join("") || "<div>Nenhum resultado</div>";
+  $("listaInfo").textContent = q ? `${filtrada.length.toLocaleString("pt-BR")} encontrado(s) para "${q}"` :
+    (lista.length > MAX ? `Mostrando ${MAX} de ${lista.length.toLocaleString("pt-BR")}. Use a busca ou baixe a lista completa.` : `${lista.length.toLocaleString("pt-BR")} participante(s).`);
+}
+function renderSorteio(){
+  $("sorteioBloqueado").classList.toggle("hidden", S.congelado);
+  $("sorteioForm").classList.toggle("hidden", !S.congelado || !!S.resultado);
+  $("bSortear").disabled = false;
+  $("resultadoBox").classList.toggle("hidden", !S.resultado);
+  if(!S.resultado){ if(!S.congelado){ $("stageLbl").textContent="Aguardando"; $("stageName").textContent="—"; $("stageHint").textContent=""; } else { $("stageLbl").textContent="Pronto para sortear"; $("stageName").textContent=`${S.lista.length.toLocaleString("pt-BR")} participantes`; $("stageHint").textContent=""; } return; }
+  const g = S.situacao.findIndex(s => s.status === "ganhador");
+  const atual = g >= 0 ? g : S.situacao.findIndex(s => s.status === "pendente");
+  $("stageLbl").textContent = g >= 0 ? "Ganhador(a) confirmado(a)" : (atual >= 0 ? (atual === 0 ? "Sorteado(a)" : `Suplente ${atual} em conferência`) : "Todos desclassificados");
+  $("stageName").textContent = atual >= 0 ? "@" + S.resultado[atual] : "—";
+  $("stageHint").textContent = `Semente pública: "${S.sementePublica}"`;
+  $("tResultado").innerHTML = S.resultado.map((u,i) => {
+    const s = S.situacao[i];
+    const tag = s.status==="ganhador" ? `<span class="tag ok">Ganhador(a)</span>` : s.status==="desclassificado" ? `<span class="tag bad">Desclassificado</span><div class="hint">${esc(s.motivo)}</div>` : `<span class="tag pend">${i===atual?"Em conferência":"Aguardando"}</span>`;
+    const acoes = (g < 0 && i === atual) ? `<button class="btn" style="margin:0 6px 4px 0;padding:6px 10px" data-ac="confirmar" data-i="${i}">Confirmar</button><button class="btn ghost" style="margin:0;padding:6px 10px" data-ac="desc" data-i="${i}">Desclassificar</button>` : "";
+    return `<tr><td>${i===0?"Ganhador":"Suplente "+i}</td><td><a href="https://www.instagram.com/${esc(u)}/" target="_blank" rel="noopener">@${esc(u)}</a></td><td>${tag}</td><td>${acoes}</td></tr>`;
+  }).join("");
+}
+function renderLog(){
+  $("tLog").innerHTML = S.log.length ? S.log.map(e => `<tr><td>${e.seq}</td><td>${esc(e.ts.replace("T"," ").replace("Z",""))}</td><td><b>${esc(e.evento)}</b></td><td>${esc(JSON.stringify(e.dados)).slice(0,600)}</td><td title="${e.hash}">${e.hash.slice(0,16)}…</td></tr>`).join("") : `<tr><td colspan="5">Nenhum evento ainda. O log começa quando a lista é congelada.</td></tr>`;
+}
+function renderHist(){
+  let h = []; try{ h = JSON.parse(localStorage.getItem(KEY_HIST)||"[]"); }catch(e){}
+  $("historico").innerHTML = h.length ? h.map(x => `Sessão ${esc(x.sessao)} · arquivada ${esc(x.arquivadoEm)} · ${x.eventos} eventos · resultado: ${x.resultado ? esc(x.resultado.map(u=>"@"+u).join(", ")) : "não sorteado"} · último hash ${esc((x.ultimoHash||"").slice(0,16))}…`).join("<br>") : "Nenhum.";
+}
+function renderCert(){
+  if(!S.resultado){ $("certificado").innerHTML=""; return; }
+  const g = S.situacao.findIndex(s=>s.status==="ganhador");
+  $("certificado").innerHTML = `<img src="${$("logoImg").src}" alt="TVTEC" style="height:70px"><h1>Certificado de Sorteio</h1><h2>${esc(S.config.titulo)}</h2>
+  <p><b>Organizador:</b> @${esc(S.config.perfil)}<br><b>Prêmio:</b> ${esc(S.config.premio)}<br>${S.config.post?`<b>Publicação:</b> ${esc(S.config.post)}<br>`:""}
+  <b>Participantes elegíveis:</b> ${S.lista.length.toLocaleString("pt-BR")}<br><b>Sessão:</b> ${esc(S.sessao)}</p>
+  <h3>Resultado</h3><ol>${S.resultado.map((u,i)=>`<li>@${esc(u)} — ${i===0?"sorteado(a)":"suplente "+i} — ${esc(S.situacao[i].status)}${S.situacao[i].motivo?" ("+esc(S.situacao[i].motivo)+")":""}</li>`).join("")}</ol>
+  ${g>=0?`<p style="font-size:18px"><b>Ganhador(a): @${esc(S.resultado[g])}</b></p>`:""}
+  <h3>Dados para verificação</h3>
+  <p>Hash da lista</p><div class="hash">${S.listaHash}</div><p>Compromisso</p><div class="hash">${S.compromisso}</div>
+  <p>Segredo revelado</p><div class="hash">${S.segredo}</div><p>Semente pública</p><div class="hash">${esc(S.sementePublica)}</div>
+  <p>Semente final</p><div class="hash">${S.sementeFinal}</div><p>Último hash do log (${S.log.length} eventos)</p><div class="hash">${S.log[S.log.length-1].hash}</div>
+  <p>Algoritmo: ${esc(ALG)}. Emitido em ${new Date().toLocaleString("pt-BR")}.</p>`;
+}
+function renderTudo(){ renderConfig(); renderParticipantes(); renderSorteio(); renderLog(); renderHist(); renderCert(); }
+
+/* ---------- eventos ---------- */
+$("nav").addEventListener("click", e => {
+  const b = e.target.closest("button[data-tab]"); if(!b) return;
+  lerConfig(); renderConfig();
+  document.querySelectorAll("#nav button").forEach(x => x.classList.toggle("on", x===b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("hidden", t.id !== "tab-"+b.dataset.tab));
+  try{ sessionStorage.setItem("tvtec-aba", b.dataset.tab); }catch(err){}
+});
+["cTitulo","cPerfil","cPremio","cPost","cData","cSuplentes","cSeguir","cRegras"].forEach(id => $(id).addEventListener("change", () => { lerConfig(); renderConfig(); }));
+function lerArquivo(inp, alvo){ inp.addEventListener("change", () => { const f = inp.files[0]; if(!f) return; const r = new FileReader(); r.onload = () => { $(alvo).value = r.result; }; r.readAsText(f, "utf-8"); }); }
+lerArquivo($("fComentarios"), "tComentarios"); lerArquivo($("fSeguidores"), "tSeguidores");
+$("bProcessar").onclick = processar;
+$("busca").oninput = () => renderLista(S.congelado ? S.lista : (S.proc ? S.proc.lista : []));
+$("bCsv").onclick = () => baixar(`lista-elegivel-${S.sessao.slice(0,8)}.txt`, (S.congelado ? S.lista : S.proc.lista).join("\n"), "text/plain");
+$("bCongelar").onclick = congelar;
+$("bCopiarPub").onclick = async () => {
+  const t = `🔒 ${S.config.titulo}\nLista congelada com ${S.lista.length.toLocaleString("pt-BR")} participantes.\nHash da lista (SHA-256): ${S.listaHash}\nCompromisso da semente: ${S.compromisso}\nO sorteio usará como semente pública: [informe aqui, ex.: 1º prêmio da Loteria Federal do concurso X].`;
+  try{ await navigator.clipboard.writeText(t); alert("Texto copiado."); }catch(e){ prompt("Copie o texto:", t); }
+};
+$("bSortear").onclick = realizarSorteio;
+$("tResultado").addEventListener("click", e => { const b = e.target.closest("button[data-ac]"); if(b) decidir(+b.dataset.i, b.dataset.ac === "confirmar" ? "confirmar" : "desc"); });
+$("bCert").onclick = () => { renderCert(); window.print(); };
+$("bExport").onclick = () => {
+  if(!S.congelado){ alert("Nada para exportar ainda."); return; }
+  baixar(`auditoria-sorteio-${S.sessao.slice(0,8)}.json`, JSON.stringify(relatorio(), null, 2), "application/json");
+};
+$("bReset").onclick = () => {
+  if(!confirm("Arquivar este sorteio e começar um novo? (Baixe o relatório antes, se ainda não baixou.)")) return;
+  try{
+    const h = JSON.parse(localStorage.getItem(KEY_HIST)||"[]");
+    h.push({ sessao:S.sessao, arquivadoEm:new Date().toISOString(), eventos:S.log.length, resultado:S.resultado, ultimoHash: S.log.length ? S.log[S.log.length-1].hash : null });
+    localStorage.setItem(KEY_HIST, JSON.stringify(h));
+  }catch(e){}
+  S = novoEstado(); salvar(); renderTudo();
+};
+$("bVerif").onclick = () => {
+  const f = $("fVerif").files[0]; if(!f){ alert("Escolha o arquivo .json do relatório."); return; }
+  const rd = new FileReader();
+  rd.onload = async () => {
+    $("verifOut").innerHTML = "<p>Verificando…</p>";
+    let r; try{ r = JSON.parse(rd.result); }catch(e){ $("verifOut").innerHTML = `<div class="alert">Arquivo inválido.</div>`; return; }
+    const res = await verificar(r);
+    const tudo = res.every(x=>x.c);
+    $("verifOut").innerHTML = `<div class="alert ${tudo?"ok":""}"><b>${tudo?"SORTEIO VÁLIDO — todas as verificações passaram.":"ATENÇÃO — uma ou mais verificações falharam."}</b>${r.resultado?`<br>Sorteado(a): @${esc(r.resultado[0])}`:""}</div>` +
+      res.map(x => `<div class="check"><span class="${x.c?"y":"n"}">${x.c?"✓":"✗"}</span> ${esc(x.t)}${x.d?`<div class="hint hash" style="margin-top:4px">${esc(x.d)}</div>`:""}</div>`).join("");
+  };
+  rd.readAsText(f, "utf-8");
+};
+
+/* ---------- init ---------- */
+$("algVer").textContent = ALG;
+carregar(); renderTudo();
+try{ const aba = sessionStorage.getItem("tvtec-aba"); if(aba){ const b = document.querySelector(`#nav button[data-tab="${aba}"]`); if(b) b.click(); } }catch(e){}
+</script>
+</body>
+</html>
