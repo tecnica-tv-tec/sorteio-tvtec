@@ -10,6 +10,7 @@
 //                                                     decisoes={"r":[reinstalados],"m":[{"u":perfil,"m":motivo}]} = decisões sobre comentários impróprios
 //   GET ?seguir=<coleta_id>&usuario=<perfil>       -> o perfil segue a conta? (quando a Meta permitir)
 //   GET ?limpar=<coleta_id|->&sorteada=0|1        -> registra no log que a lista foi limpa
+//   GET ?impedidos=listar|adicionar|remover[&usuarios=a,b&motivo=..|&usuario=a] -> lista oculta de perfis impedidos de participar
 //   GET ?limparsorteios=1&motivo=<texto>           -> arquiva os sorteios realizados (nada é apagado)
 // Público (auditoria):
 //   GET ?auditoria=1&ultimos=30  |  ?auditoria=1&depois=<seq>&limite=500
@@ -254,11 +255,12 @@ async function coletar(link: string, respostas: boolean, req: Request) {
   if (error) throw new Erro(500, "Falha ao registrar a coleta: " + error.message);
 
   const sinal = analisarComentarios(out, eu.username);
+  const imp = await impedidosNaLista(out, eu.username);
   const duracao = Date.now() - t0;
   await registrar("COLETA_REALIZADA", {
     fonte: "api", coleta_id: ins.id, conta: eu.username, permalink: media.permalink,
     total_lido: out.length, total_informado_instagram: media.comments_count ?? null,
-    inclui_respostas: respostas, hash_coleta: hash, duracao_ms: duracao,
+    inclui_respostas: respostas, hash_coleta: hash, duracao_ms: duracao, impedidos: imp.length,
     sinalizados_automatico: sinal.filter((x: any) => x.nivel === "auto").length, sinalizados_revisar: sinal.filter((x: any) => x.nivel !== "auto").length,
   }, req);
 
@@ -266,7 +268,7 @@ async function coletar(link: string, respostas: boolean, req: Request) {
   return {
     coleta_id: ins.id, coletado_em: ins.coletado_em, conta: eu.username,
     media: { id: media.id, permalink: media.permalink, timestamp: media.timestamp, comments_count: media.comments_count ?? null, legenda: (media.caption ?? "").slice(0, 200) },
-    inclui_respostas: respostas, total: out.length, hash, duracao_ms: duracao, sorteios_anteriores: sorteados.length, ja_sorteados: sorteados, sinalizados: sinal, filtro_versao: FILTRO_VERSAO, comentarios: out,
+    inclui_respostas: respostas, total: out.length, hash, duracao_ms: duracao, sorteios_anteriores: sorteados.length, ja_sorteados: sorteados, sinalizados: sinal, impedidos: imp, filtro_versao: FILTRO_VERSAO, comentarios: out,
   };
 }
 
@@ -274,6 +276,49 @@ async function coletar(link: string, respostas: boolean, req: Request) {
 async function arquivadosSet(): Promise<Set<string>> {
   const { data } = await sb.from("sorteio_arquivados").select("resultado_id");
   return new Set((data ?? []).map((r: any) => String(r.resultado_id)));
+}
+
+// Perfis impedidos de participar (lista do operador; só o servidor lê e aplica)
+async function impedidosMapa(): Promise<Map<string, string>> {
+  const { data } = await sb.from("sorteio_impedidos").select("usuario, motivo");
+  return new Map((data ?? []).map((r: any) => [String(r.usuario), String(r.motivo)] as [string, string]));
+}
+async function impedidosNaLista(dados: Comentario[], conta: string): Promise<string[]> {
+  const mapa = await impedidosMapa();
+  return listaElegivel(dados, conta).filter((u) => mapa.has(u));
+}
+async function gerirImpedidos(acao: string, q: URLSearchParams, req: Request) {
+  const ok = (x: string) => /^[a-z0-9._]{1,30}$/.test(x);
+  // o log de auditoria guarda só a quantidade e um hash da lista, nunca os nomes
+  const resumo = async () => {
+    const { data } = await sb.from("sorteio_impedidos").select("usuario").order("usuario", { ascending: true });
+    const us = (data ?? []).map((r: any) => String(r.usuario));
+    return { total: us.length, lista_hash: await sha256(us.join("\n")) };
+  };
+  if (acao === "listar") {
+    const { data } = await sb.from("sorteio_impedidos").select("usuario, motivo, criado_em").order("usuario", { ascending: true });
+    return data ?? [];
+  }
+  if (acao === "adicionar") {
+    const motivo = (q.get("motivo") ?? "").trim().slice(0, 160);
+    if (!motivo) throw new Erro(400, "Informe o motivo.");
+    const todos = [...new Set((q.get("usuarios") ?? "").toLowerCase().split(/[\s,;]+/).map((x) => x.replace(/^@+/, "")).filter(Boolean))];
+    const validos = todos.filter(ok).slice(0, 500), ignorados = todos.filter((x) => !ok(x));
+    if (!validos.length) throw new Erro(400, "Nenhum perfil válido informado.");
+    const { error } = await sb.from("sorteio_impedidos").upsert(validos.map((usuario) => ({ usuario, motivo })));
+    if (error) throw new Erro(500, "Falha ao salvar a lista: " + error.message);
+    await registrar("IMPEDIDOS_ALTERADOS", { acao: "adicionar", quantidade: validos.length, motivo, ...(await resumo()) }, req);
+    return { adicionados: validos, ignorados };
+  }
+  if (acao === "remover") {
+    const u = (q.get("usuario") ?? "").toLowerCase().replace(/^@+/, "");
+    if (!ok(u)) throw new Erro(400, "Perfil inválido.");
+    const { error } = await sb.from("sorteio_impedidos").delete().eq("usuario", u);
+    if (error) throw new Erro(500, "Falha ao remover: " + error.message);
+    await registrar("IMPEDIDOS_ALTERADOS", { acao: "remover", quantidade: 1, ...(await resumo()) }, req);
+    return { removido: u };
+  }
+  throw new Erro(400, "Ação inválida.");
 }
 
 // Quem já foi sorteado (ganhador de cada sorteio ativo) nesta publicação
@@ -311,15 +356,16 @@ async function importar(corpo: any, req: Request) {
   }).select("id, coletado_em").single();
   if (error) throw new Erro(500, "Falha ao registrar a coleta: " + error.message);
   const sinal = analisarComentarios(out, conta);
+  const imp = await impedidosNaLista(out, conta);
   await registrar("COLETA_REALIZADA", {
-    fonte: "colagem", coleta_id: ins.id, conta, permalink, total_lido: out.length, hash_coleta: hash,
+    fonte: "colagem", coleta_id: ins.id, conta, permalink, total_lido: out.length, hash_coleta: hash, impedidos: imp.length,
     sinalizados_automatico: sinal.filter((x: any) => x.nivel === "auto").length, sinalizados_revisar: sinal.filter((x: any) => x.nivel !== "auto").length,
   }, req);
   const sorteados = await jaSorteados(sc);
   return {
     coleta_id: ins.id, coletado_em: ins.coletado_em, conta, fonte: "colagem",
     media: { id: "colagem", permalink, timestamp: null, comments_count: null, legenda: "" },
-    inclui_respostas: true, total: out.length, hash, sorteios_anteriores: sorteados.length, ja_sorteados: sorteados, sinalizados: sinal, filtro_versao: FILTRO_VERSAO, comentarios: out,
+    inclui_respostas: true, total: out.length, hash, sorteios_anteriores: sorteados.length, ja_sorteados: sorteados, sinalizados: sinal, impedidos: imp, filtro_versao: FILTRO_VERSAO, comentarios: out,
   };
 }
 
@@ -437,10 +483,12 @@ async function sortear(coletaId: string, suplentes: number, novo: boolean, decis
   for (const m of decisoes.m) {
     if (todos.includes(m.usuario) && !desclassificados.some((d) => d.usuario === m.usuario)) desclassificados.push({ usuario: m.usuario, origem: "manual", motivo: m.motivo });
   }
-  const fora = new Set([...sorteados, ...desclassificados.map((d) => d.usuario)]);
+  const impMapa = await impedidosMapa();
+  const impedidos = todos.filter((u) => impMapa.has(u)).map((u) => ({ usuario: u, motivo: impMapa.get(u) }));
+  const fora = new Set([...sorteados, ...desclassificados.map((d) => d.usuario), ...impedidos.map((i) => i.usuario)]);
   const lista = todos.filter((u) => !fora.has(u));
   const excluidos = todos.filter((u) => sorteados.has(u));
-  if (!lista.length) throw new Erro(400, todos.length ? "Todos os participantes desta publicação já foram sorteados ou desclassificados." : "Nenhum participante nesta publicação.");
+  if (!lista.length) throw new Erro(400, todos.length ? "Todos os participantes desta publicação já foram sorteados, desclassificados ou impedidos de participar." : "Nenhum participante nesta publicação.");
   const listaHash = await sha256(lista.join("\n"));
   const semente = hexAleatorio(32);
   const sementeFinal = await sha256(`${listaHash}|${semente}|${col.id}`);
@@ -452,7 +500,7 @@ async function sortear(coletaId: string, suplentes: number, novo: boolean, decis
     total_participantes: lista.length, participantes: lista, lista_hash: listaHash, semente,
     semente_final: sementeFinal, quantidade: k, resultado, algoritmo: ALG,
     excluidos, anteriores: anteriores.map((r) => r.id),
-    desclassificados, reinstalados, filtro_versao: FILTRO_VERSAO,
+    desclassificados, reinstalados, impedidos, filtro_versao: FILTRO_VERSAO,
   }).select("*").single();
   if (error) {
     // clique duplo ou dois operadores ao mesmo tempo: devolve o sorteio que já foi registrado com este número
@@ -462,7 +510,7 @@ async function sortear(coletaId: string, suplentes: number, novo: boolean, decis
   }
   await registrar("SORTEIO_REALIZADO", {
     resultado_id: ins.id, coleta_id: col.id, permalink: col.permalink, sorteio_numero: ins.sorteio_numero, novo_sorteio: novo,
-    total_participantes: lista.length, ja_sorteados_excluidos: excluidos.length, desclassificados: desclassificados.length, reinstalados: reinstalados.length, lista_hash: listaHash, semente_final: sementeFinal, ganhador: resultado[0],
+    total_participantes: lista.length, ja_sorteados_excluidos: excluidos.length, desclassificados: desclassificados.length, reinstalados: reinstalados.length, impedidos: impedidos.length, lista_hash: listaHash, semente_final: sementeFinal, ganhador: resultado[0],
   }, req);
   return { ...ins, ja_existia: false };
 }
@@ -527,6 +575,9 @@ Deno.serve(async (req: Request) => {
           .gt("seq", depois).order("seq", { ascending: true }).limit(lim);
         body = data ?? [];
       }
+    } else if (q.get("impedidos")) {
+      await exigirOperador(req);
+      body = await gerirImpedidos(q.get("impedidos")!, q, req);
     } else if (q.get("limparsorteios")) {
       await exigirOperador(req);
       body = await limparSorteios(q.get("motivo") ?? "", req);
