@@ -40,6 +40,8 @@ header .wrap{display:flex;gap:16px;align-items:center;justify-content:space-betw
 .kicker{color:var(--red);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:12px}
 @media (max-width:700px){.hero{grid-template-columns:1fr}.hero img{min-height:0;height:300px}}
 .comentario{margin:12px 0}
+.sinal{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0;background:var(--bg)}
+.sinal q{display:block;margin-top:4px;color:var(--muted);font-size:13px;word-break:break-word}
 .comentario blockquote{margin:6px 0;padding:10px 14px;border-left:4px solid var(--red);background:var(--bg);border-radius:6px;white-space:pre-wrap;word-break:break-word}
 #simples{margin-top:16px}
 .passo{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
@@ -168,6 +170,16 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
         <p class="hint" id="rInfo">Somente quem comentou nesta publicação. Cada perfil conta uma vez; o perfil da emissora não participa.</p>
         <input id="rBusca" type="text" placeholder="Conferir um @ na lista">
         <div class="chips" id="rLista"></div>
+        <div id="rSinalBox">
+          <h3 style="margin:16px 0 4px">Comentários impróprios</h3>
+          <p class="hint">Perfis com palavrão ou ofensa clara saem do sorteio automaticamente. Possíveis acusações e gírias ambíguas aparecem como “para revisar”. Você pode reinstalar, desclassificar ou desclassificar qualquer outro perfil, e cada decisão fica registrada no sorteio e na auditoria.</p>
+          <div id="rSinalLista"></div>
+          <div class="linha2">
+            <div><label for="rManualU">Desclassificar outro perfil</label><input id="rManualU" type="text" placeholder="@perfil"></div>
+            <div><label for="rManualM">Motivo (obrigatório)</label><input id="rManualM" type="text" placeholder="ex.: comentário difamatório"></div>
+            <button class="btn ghost" id="rManualBtn">Desclassificar</button>
+          </div>
+        </div>
         <button class="btn" id="rSortear" disabled>Sortear ganhador</button>
         <button class="btn ghost" id="rNovoSorteio" disabled>Novo sorteio</button>
         <button class="btn ghost" id="rLimpar2">Limpar lista</button>
@@ -830,7 +842,117 @@ $("bVerif").onclick = () => {
 };
 
 /* ================= SORTEIO SIMPLES (link → participantes → ganhador) ================= */
-const R = { coleta:null, lista:[], res:null, sorteados:[] };
+/* ---------- filtro de comentários impróprios (mesmo código do servidor) ---------- */
+const FILTRO_VERSAO = "pt-BR-v1";
+// [nível, categoria, termos]. Os termos já estão sem letras repetidas (porra -> pora), porque o texto
+// é comparado depois de tirar letras repetidas. "auto" desclassifica sozinho; "revisar" só sinaliza.
+const FILTRO_PADROES = [
+  ["auto", "palavrão", "caralh(?:o|os|ao|oes)|carai|pora|merda|merdas|put(?:a|as|inha|inhas|aria)|pqp|fdp|vsf|tnc|vtnc|vtmnc|krl|cu|cus|cuzao|cuzinho|buceta|bucetas|xoxota|xereca|piroca|fode|foder|fodeu|fodido|fodida|fodidos|fodidas|fodase|fodasse|fodam|fodendo|fudeu|fuder|fudido|fudida|escroto|escrota|escrotos|escrotas"],
+  ["auto", "ofensa", "arombad[oa]s?|babaca|babacas|idiota|idiotas|imbecil|imbecis|retardad[oa]s?|otari[oa]s?|desgracad[oa]s?|vagabund[oa]s?|canalha|canalhas|cretino|cretina|cretinos|maldito|maldita|malditos|mongol|mongoloide|corno|corna|cornos|viado|viada|viados|veado|veados|sapatao|traveco|vadia|vadias"],
+  ["revisar", "possível ofensa", "foda|fodas|fodinha|cacete|nojent[oa]s?|safad[oa]s?|piranha|piranhas|prostituta|prostitutas|crioulo|crioula|lixo"],
+  ["revisar", "possível acusação", "ladra|ladrao|ladroes|ladrona|corupt[oa]s?|corupcao|bandid[oa]s?|golpe|golpes|golpista|golpistas|estelionat[a-z]*|fraude|fraudes|fraudulent[oa]s?|criminos[oa]s?|asasin[oa]s?|trapaceir[oa]s?|picareta|picaretas|falcatrua|vigarist[a-z]*|charlat[a-z]*|pilantra|pilantras|roubo|roubou|roubam|roubando|roubada|rouba|propina|semvergonha"],
+];
+const FILTRO_RE = FILTRO_PADROES.map(p => ({ nivel: p[0], categoria: p[1], re: new RegExp("^(?:" + p[2] + ")$") }));
+// minúsculas, sem acento, sem @menções nem links, números/símbolos parecidos com letras (c4ralh0, c@ralho),
+// letras separadas (p u t a, p.u.t.a)
+function filtroNormalizar(t) {
+  let s = String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  s = s.replace(/(^|\s)@[a-z0-9._]+/g, " ").replace(/https?:\/\/\S+/g, " ");
+  s = s.replace(/[@4]/g, "a").replace(/3/g, "e").replace(/1/g, "i").replace(/0/g, "o").replace(/5|\$/g, "s").replace(/7/g, "t");
+  s = s.replace(/\b(?:[a-z][ .\-_*]){2,}[a-z]\b/g, (m) => m.replace(/[ .\-_*]/g, ""));
+  return s;
+}
+function filtroComentario(texto) {
+  const hits = [];
+  for (const tok of filtroNormalizar(texto).split(/[^a-z]+/)) {
+    if (!tok) continue;
+    const t1 = tok.replace(/(.)\1+/g, "$1");
+    for (const p of FILTRO_RE) if (p.re.test(t1)) { hits.push({ nivel: p.nivel, categoria: p.categoria, termo: tok }); break; }
+  }
+  return hits;
+}
+// Perfis com comentário sinalizado (o perfil da própria conta nunca é sinalizado)
+function analisarComentarios(dados, conta) {
+  const dono = String(conta || "").toLowerCase();
+  const por = new Map();
+  for (const c of dados) {
+    const u = String(c.username || "").trim().replace(/^@+/, "").toLowerCase();
+    if (!u || u === dono) continue;
+    const h = filtroComentario(c.text);
+    if (!h.length) continue;
+    let e = por.get(u);
+    if (!e) { e = { usuario: u, nivel: "revisar", categorias: [], termos: [], comentarios: [] }; por.set(u, e); }
+    if (h.some((x) => x.nivel === "auto")) e.nivel = "auto";
+    for (const x of h) {
+      if (!e.termos.includes(x.termo)) e.termos.push(x.termo);
+      if (!e.categorias.includes(x.categoria)) e.categorias.push(x.categoria);
+    }
+    e.comentarios.push({ id: c.id, text: String(c.text || "").slice(0, 300) });
+  }
+  return [...por.values()].sort((a, b) => (a.usuario < b.usuario ? -1 : a.usuario > b.usuario ? 1 : 0));
+}
+
+const R = { coleta:null, lista:[], res:null, sorteados:[], base:[], sinalizados:[], reinst:new Set(), manuais:new Map() };
+/* ---------- comentários impróprios: decisões do operador ---------- */
+function rDesclassificados(){
+  const d = new Map();
+  for(const s of R.sinalizados){
+    if(s.nivel === "auto" && !R.reinst.has(s.usuario)) d.set(s.usuario, { origem:"automático", motivo: s.categorias.join(" + ") + ": " + s.termos.join(", ") });
+  }
+  for(const [u, m] of R.manuais) d.set(u, { origem:"manual", motivo:m });
+  return d;
+}
+function rRecalcular(){
+  const d = rDesclassificados();
+  R.lista = R.base.filter(u => !d.has(u));
+  $("rTotal").textContent = `${R.lista.length.toLocaleString("pt-BR")} perfis`;
+  rRenderLista(); rRenderSinais();
+  $("rSortear").disabled = !!R.res || !R.lista.length;
+  $("rNovoSorteio").disabled = !R.res || !R.lista.length;
+}
+function sinalHtml(u, estado, trecho, acao, rotulo){
+  return `<div class="sinal"><div><b>@${esc(u)}</b> ${estado}${trecho ? `<div>${trecho}</div>` : ""}</div><button class="btn ghost" style="margin:0" data-ac="${acao}" data-u="${esc(u)}">${rotulo}</button></div>`;
+}
+function rRenderSinais(){
+  const linhas = [];
+  for(const s of R.sinalizados){
+    if(R.manuais.has(s.usuario)) continue;
+    const trecho = s.comentarios.map(c => `<q>${esc(c.text)}</q>`).join(" ");
+    const termos = esc(s.termos.join(", ")), cat = esc(s.categorias.join(" + "));
+    if(s.nivel === "auto"){
+      if(R.reinst.has(s.usuario)) linhas.push(sinalHtml(s.usuario, `<span class="tag pend">reinstalado pelo operador</span> ${cat}: ${termos}`, trecho, "desclassificar", "Desclassificar"));
+      else linhas.push(sinalHtml(s.usuario, `<span class="tag bad">desclassificado automaticamente</span> ${cat}: ${termos}`, trecho, "reinstalar", "Reinstalar"));
+    } else linhas.push(sinalHtml(s.usuario, `<span class="tag pend">para revisar</span> ${cat}: ${termos}`, trecho, "desclassificar", "Desclassificar"));
+  }
+  for(const [u, m] of R.manuais) linhas.push(sinalHtml(u, `<span class="tag bad">desclassificado manualmente</span> ${esc(m)}`, "", "desfazer", "Desfazer"));
+  $("rSinalLista").innerHTML = linhas.join("") || `<p class="hint">Nenhum comentário impróprio encontrado.</p>`;
+}
+function rSinalAcao(ac, u){
+  const s = R.sinalizados.find(x => x.usuario === u);
+  if(ac === "reinstalar") R.reinst.add(u);
+  else if(ac === "desfazer") R.manuais.delete(u);
+  else if(ac === "desclassificar"){
+    if(s && s.nivel === "auto" && R.reinst.has(u)) R.reinst.delete(u);
+    else {
+      const m = prompt(`Motivo para desclassificar @${u} (fica público no sorteio e na auditoria):`, s ? s.categorias.join(" + ") + ": " + s.termos.join(", ") : "");
+      if(!m || !m.trim()) return;
+      R.manuais.set(u, m.trim().slice(0, 160));
+    }
+  }
+  rRecalcular();
+}
+function rManualAdd(){
+  const u = normUser($("rManualU").value), m = $("rManualM").value.trim();
+  if(!u || !R.base.includes(u)){ rMsg("rMsg2", "Esse perfil não está na lista de participantes."); return; }
+  if(!m){ rMsg("rMsg2", "Informe o motivo da desclassificação."); return; }
+  R.manuais.set(u, m.slice(0, 160)); $("rManualU").value = ""; $("rManualM").value = ""; rMsg("rMsg2", ""); rRecalcular();
+}
+function rDecisoes(){
+  const r = [...R.reinst].filter(u => R.sinalizados.some(s => s.usuario === u && s.nivel === "auto"));
+  const m = [...R.manuais].map(([u, mot]) => ({ u, m: mot }));
+  return JSON.stringify({ r, m });
+}
+
 function rMsg(el, html, tipo=""){ $(el).innerHTML = html ? `<div class="alert ${tipo}">${html}</div>` : ""; }
 async function apiIG(params, operador=false){
   const h = operador ? { "x-sorteio-pin": $("rPin").value } : {};
@@ -904,7 +1026,9 @@ async function rBuscar(){
     R.coleta = j; R.res = null; R.sorteados = j.ja_sorteados || [];
     const todosPerfis = listaElegivelIG(j.comentarios, j.conta);
     const foraSet = new Set(R.sorteados.map(x => x.usuario));
-    R.lista = todosPerfis.filter(u => !foraSet.has(u));
+    R.base = todosPerfis.filter(u => !foraSet.has(u));
+    R.sinalizados = j.sinalizados || []; R.reinst = new Set(); R.manuais = new Map();
+    rRecalcular();
     const foraAqui = R.sorteados.filter(x => todosPerfis.includes(x.usuario));
     const f = n => Number(n).toLocaleString("pt-BR");
     const proprios = j.comentarios.filter(c => String(c.username||"").toLowerCase() === String(j.conta).toLowerCase()).length;
@@ -916,7 +1040,10 @@ async function rBuscar(){
     if(j.media.comments_count != null && j.media.comments_count !== j.total) avisos.push(`O Instagram informa ${f(j.media.comments_count)} comentários; foram lidos ${f(j.total)} (comentários ocultos ou filtrados como spam não aparecem para nenhum app).`);
     if(j.sorteios_anteriores) avisos.push(`Esta publicação já teve ${j.sorteios_anteriores} sorteio(s) registrado(s). Um novo sorteio também ficará público.`);
     if(foraAqui.length) avisos.push(`Já sorteados nesta publicação e fora do novo sorteio: ${foraAqui.map(x => "@" + x.usuario + " (" + x.sorteio_numero + "º sorteio)").join(", ")}.`);
-    if(!R.lista.length && todosPerfis.length) avisos.push("Todos os participantes desta publicação já foram sorteados.");
+    const nAuto = R.sinalizados.filter(x => x.nivel === "auto").length, nRev = R.sinalizados.filter(x => x.nivel !== "auto").length;
+    if(nAuto) avisos.push(nAuto + " perfil(is) desclassificado(s) automaticamente por comentário impróprio (veja “Comentários impróprios” abaixo).");
+    if(nRev) avisos.push(nRev + " perfil(is) com comentário para revisar (veja “Comentários impróprios” abaixo).");
+    if(!R.lista.length && todosPerfis.length) avisos.push("Todos os participantes desta publicação já foram sorteados ou desclassificados.");
     $("rInfo").innerHTML = `Somente quem comentou nesta publicação. Cada perfil conta uma vez; @${esc(j.conta)} não participa.` + (avisos.length ? `<br><b>Atenção:</b> ${avisos.map(esc).join("<br>")}` : "");
     $("rBusca").value = ""; rRenderLista();
     $("rPasso2").classList.remove("off"); $("rSortear").disabled = !R.lista.length; $("rNovoSorteio").disabled = true; rMsg("rMsg2","");
@@ -939,19 +1066,20 @@ async function rSortear(novo){
   if(!R.coleta) return;
   const n = R.lista.length.toLocaleString("pt-BR");
   const fora = R.sorteados.length ? ` Quem já foi sorteado nesta publicação (${R.sorteados.map(x => "@" + x.usuario).join(", ")}) fica de fora.` : "";
-  if(!confirm(`${novo ? "Fazer um NOVO sorteio" : "Sortear"} entre ${n} participantes?${fora} O resultado fica registrado e público.`)) return;
+  const nDesc = rDesclassificados().size;
+  const desc = nDesc ? ` ${nDesc} perfil(is) desclassificado(s) por comentário impróprio fica(m) de fora.` : "";
+  if(!confirm(`${novo ? "Fazer um NOVO sorteio" : "Sortear"} entre ${n} participantes?${fora}${desc} O resultado fica registrado e público.`)) return;
   $("rSortear").disabled = true; $("rNovoSorteio").disabled = true; $("rBuscar").disabled = true;
   try{
-    const res = await apiIG({ sortear: R.coleta.coleta_id, suplentes: 0, novo: novo ? 1 : 0 }, true);
+    const res = await apiIG({ sortear: R.coleta.coleta_id, suplentes: 0, novo: novo ? 1 : 0, decisoes: rDecisoes() }, true);
     R.res = res;
     $("rPasso3").classList.remove("off");
     $("rPasso3").scrollIntoView({ behavior:"smooth", block:"center" });
     await rAnimar(res.resultado[0], res.participantes);
     const ganhador = res.resultado[0];
     R.sorteados = R.sorteados.filter(x => x.usuario !== ganhador).concat([{ usuario:ganhador, sorteio_numero:res.sorteio_numero, resultado_id:res.id }]);
-    R.lista = res.participantes.filter(u => u !== ganhador);
-    $("rTotal").textContent = `${R.lista.length.toLocaleString("pt-BR")} perfis`;
-    rRenderLista();
+    R.base = R.base.filter(u => u !== ganhador);
+    rRecalcular();
     rMostrar(res);
     rHistorico(); rAuditoria();
   }catch(e){ rMsg("rMsg2", esc(e.message || String(e))); }
@@ -965,7 +1093,7 @@ function rMostrar(res){
   $("rPasso3").classList.remove("off");
   $("rLbl").textContent = res.sorteio_numero > 1 ? `Ganhador(a) · ${res.sorteio_numero}º sorteio` : "Ganhador(a)";
   $("rNome").innerHTML = `<a href="https://www.instagram.com/${esc(res.resultado[0])}/" target="_blank" rel="noopener" style="color:inherit">@${esc(res.resultado[0])}</a>`;
-  $("rSub").textContent = `Sorteado entre ${Number(res.total_participantes).toLocaleString("pt-BR")} participantes em ${new Date(res.realizado_em).toLocaleString("pt-BR")} · código ${res.id}` + (res.excluidos && res.excluidos.length ? ` · já sorteados e fora deste sorteio: ${res.excluidos.map(u => "@" + u).join(", ")}` : "");
+  $("rSub").textContent = `Sorteado entre ${Number(res.total_participantes).toLocaleString("pt-BR")} participantes em ${new Date(res.realizado_em).toLocaleString("pt-BR")} · código ${res.id}` + (res.excluidos && res.excluidos.length ? ` · já sorteados e fora deste sorteio: ${res.excluidos.map(u => "@" + u).join(", ")}` : "") + (res.desclassificados && res.desclassificados.length ? ` · desclassificados por comentário impróprio: ${res.desclassificados.map(d => "@" + d.usuario + " (" + (d.origem === "manual" ? "manual" : "automático") + ")").join(", ")}` : "");
   $("rSuplentes").innerHTML = res.resultado.length > 1 ? `<p class="hint" style="margin-top:10px">Se o ganhador não cumprir as regras (ex.: não seguir @tvtecjundiai), assume o próximo suplente, nesta ordem:</p><ol>${res.resultado.slice(1).map(u => `<li><a href="https://www.instagram.com/${esc(u)}/" target="_blank" rel="noopener">@${esc(u)}</a></li>`).join("")}</ol>` : "";
   $("rCopiar").classList.remove("hidden"); $("rNovo").classList.remove("hidden");
   rVerificar(res.id);
@@ -1005,7 +1133,23 @@ async function rVerificar(id){
     const anteriores = res.anteriores || [];
     const venceramAntes = new Set();
     for(const aid of anteriores){ try{ const r0 = await apiIG({ resultado: aid }); if(r0.resultado && r0.resultado[0]) venceramAntes.add(r0.resultado[0]); }catch(e){ venceramAntes.add("?erro:" + aid); } }
-    const lista = todos.filter(u => !venceramAntes.has(u));
+    let descUsuarios = [];
+    if(res.filtro_versao){
+      const descRes = res.desclassificados || [], reinstRes = (res.reinstalados || []).map(x => x.usuario);
+      if(res.filtro_versao !== FILTRO_VERSAO){
+        ok(false, `O sorteio usou a lista de termos do filtro ${res.filtro_versao}; esta página tem a ${FILTRO_VERSAO}`);
+      } else {
+        const flagAuto = analisarComentarios(col.dados, col.conta).filter(s => s.nivel === "auto").map(s => s.usuario);
+        const esperado = flagAuto.filter(u => !reinstRes.includes(u)).sort();
+        const gravado = descRes.filter(d => d.origem === "automatico").map(d => d.usuario).sort();
+        ok(JSON.stringify(esperado) === JSON.stringify(gravado), `Desclassificados por comentário impróprio conferem com o filtro público (${gravado.length})`);
+        if(reinstRes.length) ok(reinstRes.every(u => flagAuto.includes(u)), `Perfis reinstalados pelo operador (${reinstRes.length}) realmente tinham sido sinalizados`);
+      }
+      const manuais = descRes.filter(d => d.origem === "manual");
+      if(manuais.length) ok(manuais.every(d => d.motivo && todos.includes(d.usuario)), `Desclassificações manuais (${manuais.length}) com motivo registrado: ${manuais.map(d => "@" + d.usuario).join(", ")}`);
+      descUsuarios = descRes.map(d => d.usuario);
+    }
+    const lista = todos.filter(u => !venceramAntes.has(u) && !descUsuarios.includes(u));
     ok(JSON.stringify(lista) === JSON.stringify(res.participantes), anteriores.length ? "Participantes = quem comentou, menos quem já tinha sido sorteado nesta publicação" : "Participantes = exatamente quem comentou na publicação");
     if(anteriores.length) ok(JSON.stringify(todos.filter(u => venceramAntes.has(u))) === JSON.stringify(res.excluidos || []), "Quem ficou de fora por já ter sido sorteado confere com os sorteios anteriores");
     ok(await sha256(lista.join("\n")) === res.lista_hash, "Hash da lista de participantes confere");
@@ -1027,6 +1171,7 @@ async function rHistorico(){
 /* ---------- limpar lista ---------- */
 function rReset(semRolar){
   R.coleta = null; R.res = null; R.lista = [];
+  R.base = []; R.sinalizados = []; R.reinst = new Set(); R.manuais = new Map(); $("rSinalLista").innerHTML = ""; $("rManualU").value = ""; $("rManualM").value = "";
   $("rLink").value = ""; $("rTexto").value = ""; $("rBusca").value = ""; $("rLista").innerHTML = "";
   rMsg("rMsg1",""); rMsg("rMsg2","");
   $("rPasso2").classList.add("off"); $("rPasso3").classList.add("off");
@@ -1118,6 +1263,8 @@ $("hLimpar").onclick = hLimpar;
 $("rBuscar").onclick = rBuscar;
 $("rSortear").onclick = () => rSortear(false);
 $("rNovoSorteio").onclick = () => rSortear(true);
+$("rManualBtn").onclick = rManualAdd;
+$("rSinalLista").addEventListener("click", e => { const b = e.target.closest ? e.target.closest("button[data-ac]") : null; if(b) rSinalAcao(b.dataset.ac, b.dataset.u); });
 $("rBusca").oninput = rRenderLista;
 $("rLink").addEventListener("keydown", e => { if(e.key === "Enter") rBuscar(); });
 $("rCopiar").onclick = async () => {
@@ -1136,7 +1283,7 @@ $("aBaixar").onclick = aBaixar;
     try{
       const res = await apiIG({ resultado:v }); R.res = res;
       $("rLink").value = res.permalink; $("rTotal").textContent = `${Number(res.total_participantes).toLocaleString("pt-BR")} perfis`;
-      R.lista = res.participantes; rRenderLista(); $("rPasso2").classList.remove("off"); $("rSortear").disabled = true;
+      $("rSinalBox").classList.add("hidden"); R.lista = res.participantes; rRenderLista(); $("rPasso2").classList.remove("off"); $("rSortear").disabled = true;
       $("rInfo").textContent = "Participantes registrados deste sorteio (somente leitura).";
       rMostrar(res); $("rPasso3").scrollIntoView({ block:"center" });
       if(res.arquivado_em) rMsg("rMsg1", `Este sorteio foi arquivado (limpo da lista) em ${new Date(res.arquivado_em).toLocaleString("pt-BR")}. Motivo: ${esc(res.arquivado_motivo || "-")}.`);

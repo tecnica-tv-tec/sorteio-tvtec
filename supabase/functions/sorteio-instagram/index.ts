@@ -7,6 +7,7 @@
 //   POST ?importar=1 {permalink, conta, comentarios:[{username,text}]} -> registra lista colada
 //   GET ?sortear=<coleta_id>&suplentes=0[&novo=1]  -> sorteia; sem novo=1 não repete o sorteio da mesma coleta;
 //                                                     com novo=1 sorteia de novo, sem quem já foi sorteado na publicação
+//                                                     decisoes={"r":[reinstalados],"m":[{"u":perfil,"m":motivo}]} = decisões sobre comentários impróprios
 //   GET ?seguir=<coleta_id>&usuario=<perfil>       -> o perfil segue a conta? (quando a Meta permitir)
 //   GET ?limpar=<coleta_id|->&sorteada=0|1        -> registra no log que a lista foi limpa
 //   GET ?limparsorteios=1&motivo=<texto>           -> arquiva os sorteios realizados (nada é apagado)
@@ -124,6 +125,57 @@ function extrairShortcode(link: string): string {
 
 type Comentario = { id: string; username: string; text: string; timestamp: string; resposta: boolean; pai: string | null };
 
+// ---- Filtro de comentários impróprios (mesmo código da página, para a verificação pública recalcular) ----
+const FILTRO_VERSAO = "pt-BR-v1";
+// [nível, categoria, termos]. Os termos já estão sem letras repetidas (porra -> pora), porque o texto
+// é comparado depois de tirar letras repetidas. "auto" desclassifica sozinho; "revisar" só sinaliza.
+const FILTRO_PADROES = [
+  ["auto", "palavrão", "caralh(?:o|os|ao|oes)|carai|pora|merda|merdas|put(?:a|as|inha|inhas|aria)|pqp|fdp|vsf|tnc|vtnc|vtmnc|krl|cu|cus|cuzao|cuzinho|buceta|bucetas|xoxota|xereca|piroca|fode|foder|fodeu|fodido|fodida|fodidos|fodidas|fodase|fodasse|fodam|fodendo|fudeu|fuder|fudido|fudida|escroto|escrota|escrotos|escrotas"],
+  ["auto", "ofensa", "arombad[oa]s?|babaca|babacas|idiota|idiotas|imbecil|imbecis|retardad[oa]s?|otari[oa]s?|desgracad[oa]s?|vagabund[oa]s?|canalha|canalhas|cretino|cretina|cretinos|maldito|maldita|malditos|mongol|mongoloide|corno|corna|cornos|viado|viada|viados|veado|veados|sapatao|traveco|vadia|vadias"],
+  ["revisar", "possível ofensa", "foda|fodas|fodinha|cacete|nojent[oa]s?|safad[oa]s?|piranha|piranhas|prostituta|prostitutas|crioulo|crioula|lixo"],
+  ["revisar", "possível acusação", "ladra|ladrao|ladroes|ladrona|corupt[oa]s?|corupcao|bandid[oa]s?|golpe|golpes|golpista|golpistas|estelionat[a-z]*|fraude|fraudes|fraudulent[oa]s?|criminos[oa]s?|asasin[oa]s?|trapaceir[oa]s?|picareta|picaretas|falcatrua|vigarist[a-z]*|charlat[a-z]*|pilantra|pilantras|roubo|roubou|roubam|roubando|roubada|rouba|propina|semvergonha"],
+];
+const FILTRO_RE = FILTRO_PADROES.map(p => ({ nivel: p[0], categoria: p[1], re: new RegExp("^(?:" + p[2] + ")$") }));
+// minúsculas, sem acento, sem @menções nem links, números/símbolos parecidos com letras (c4ralh0, c@ralho),
+// letras separadas (p u t a, p.u.t.a)
+function filtroNormalizar(t: any): string {
+  let s = String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  s = s.replace(/(^|\s)@[a-z0-9._]+/g, " ").replace(/https?:\/\/\S+/g, " ");
+  s = s.replace(/[@4]/g, "a").replace(/3/g, "e").replace(/1/g, "i").replace(/0/g, "o").replace(/5|\$/g, "s").replace(/7/g, "t");
+  s = s.replace(/\b(?:[a-z][ .\-_*]){2,}[a-z]\b/g, (m: string) => m.replace(/[ .\-_*]/g, ""));
+  return s;
+}
+function filtroComentario(texto: any): any[] {
+  const hits: any[] = [];
+  for (const tok of filtroNormalizar(texto).split(/[^a-z]+/)) {
+    if (!tok) continue;
+    const t1 = tok.replace(/(.)\1+/g, "$1");
+    for (const p of FILTRO_RE) if (p.re.test(t1)) { hits.push({ nivel: p.nivel, categoria: p.categoria, termo: tok }); break; }
+  }
+  return hits;
+}
+// Perfis com comentário sinalizado (o perfil da própria conta nunca é sinalizado)
+function analisarComentarios(dados: any, conta: any): any[] {
+  const dono = String(conta || "").toLowerCase();
+  const por = new Map();
+  for (const c of dados) {
+    const u = String(c.username || "").trim().replace(/^@+/, "").toLowerCase();
+    if (!u || u === dono) continue;
+    const h = filtroComentario(c.text);
+    if (!h.length) continue;
+    let e = por.get(u);
+    if (!e) { e = { usuario: u, nivel: "revisar", categorias: [], termos: [], comentarios: [] }; por.set(u, e); }
+    if (h.some((x: any) => x.nivel === "auto")) e.nivel = "auto";
+    for (const x of h) {
+      if (!e.termos.includes(x.termo)) e.termos.push(x.termo);
+      if (!e.categorias.includes(x.categoria)) e.categorias.push(x.categoria);
+    }
+    e.comentarios.push({ id: c.id, text: String(c.text || "").slice(0, 300) });
+  }
+  return [...por.values()].sort((a: any, b: any) => (a.usuario < b.usuario ? -1 : a.usuario > b.usuario ? 1 : 0));
+}
+// ---- fim do filtro ----
+
 const CAMPOS_C = "id,username,text,timestamp";
 // Lê todos os comentários. Rápido: as respostas vêm junto de cada página de comentários
 // (replies{...}), em vez de uma chamada por comentário. Se a Meta recusar, cai no modo
@@ -201,18 +253,20 @@ async function coletar(link: string, respostas: boolean, req: Request) {
   }).select("id, coletado_em").single();
   if (error) throw new Erro(500, "Falha ao registrar a coleta: " + error.message);
 
+  const sinal = analisarComentarios(out, eu.username);
   const duracao = Date.now() - t0;
   await registrar("COLETA_REALIZADA", {
     fonte: "api", coleta_id: ins.id, conta: eu.username, permalink: media.permalink,
     total_lido: out.length, total_informado_instagram: media.comments_count ?? null,
     inclui_respostas: respostas, hash_coleta: hash, duracao_ms: duracao,
+    sinalizados_automatico: sinal.filter((x: any) => x.nivel === "auto").length, sinalizados_revisar: sinal.filter((x: any) => x.nivel !== "auto").length,
   }, req);
 
   const sorteados = await jaSorteados(sc);
   return {
     coleta_id: ins.id, coletado_em: ins.coletado_em, conta: eu.username,
     media: { id: media.id, permalink: media.permalink, timestamp: media.timestamp, comments_count: media.comments_count ?? null, legenda: (media.caption ?? "").slice(0, 200) },
-    inclui_respostas: respostas, total: out.length, hash, duracao_ms: duracao, sorteios_anteriores: sorteados.length, ja_sorteados: sorteados, comentarios: out,
+    inclui_respostas: respostas, total: out.length, hash, duracao_ms: duracao, sorteios_anteriores: sorteados.length, ja_sorteados: sorteados, sinalizados: sinal, filtro_versao: FILTRO_VERSAO, comentarios: out,
   };
 }
 
@@ -256,14 +310,16 @@ async function importar(corpo: any, req: Request) {
     total_coletado: out.length, inclui_respostas: true, hash, dados: out, fonte: "colagem",
   }).select("id, coletado_em").single();
   if (error) throw new Erro(500, "Falha ao registrar a coleta: " + error.message);
+  const sinal = analisarComentarios(out, conta);
   await registrar("COLETA_REALIZADA", {
     fonte: "colagem", coleta_id: ins.id, conta, permalink, total_lido: out.length, hash_coleta: hash,
+    sinalizados_automatico: sinal.filter((x: any) => x.nivel === "auto").length, sinalizados_revisar: sinal.filter((x: any) => x.nivel !== "auto").length,
   }, req);
   const sorteados = await jaSorteados(sc);
   return {
     coleta_id: ins.id, coletado_em: ins.coletado_em, conta, fonte: "colagem",
     media: { id: "colagem", permalink, timestamp: null, comments_count: null, legenda: "" },
-    inclui_respostas: true, total: out.length, hash, sorteios_anteriores: sorteados.length, ja_sorteados: sorteados, comentarios: out,
+    inclui_respostas: true, total: out.length, hash, sorteios_anteriores: sorteados.length, ja_sorteados: sorteados, sinalizados: sinal, filtro_versao: FILTRO_VERSAO, comentarios: out,
   };
 }
 
@@ -339,7 +395,19 @@ async function sortearIndices(lista: string[], semente: string, k: number): Prom
   return out;
 }
 
-async function sortear(coletaId: string, suplentes: number, novo: boolean, req: Request) {
+// Decisões do operador sobre comentários impróprios: r = perfis reinstalados, m = desclassificações manuais (com motivo)
+function lerDecisoes(raw: string | null): { r: string[]; m: { usuario: string; motivo: string }[] } {
+  try {
+    const d = JSON.parse(raw || "{}");
+    const ok = (x: string) => /^[a-z0-9._]{1,30}$/.test(x);
+    const r = (Array.isArray(d.r) ? d.r : []).map((x: any) => String(x).toLowerCase()).filter(ok).slice(0, 500);
+    const m = (Array.isArray(d.m) ? d.m : []).map((x: any) => ({ usuario: String(x?.u ?? "").toLowerCase(), motivo: String(x?.m ?? "").trim().slice(0, 160) }))
+      .filter((x: any) => ok(x.usuario) && x.motivo).slice(0, 500);
+    return { r, m };
+  } catch (_) { return { r: [], m: [] }; }
+}
+
+async function sortear(coletaId: string, suplentes: number, novo: boolean, decisoes: { r: string[]; m: { usuario: string; motivo: string }[] }, req: Request) {
   const { data: col } = await sb.from("sorteio_coletas").select("id, conta, permalink, shortcode, dados").eq("id", coletaId).maybeSingle();
   if (!col) throw new Erro(404, "Coleta não encontrada.");
   const { data: prev } = await sb.from("sorteio_resultados").select("id, coleta_id, sorteio_numero, resultado")
@@ -358,9 +426,21 @@ async function sortear(coletaId: string, suplentes: number, novo: boolean, req: 
   // Quem já foi sorteado nesta publicação não concorre de novo
   const sorteados = new Set(anteriores.map((r) => String(r.resultado?.[0] ?? "")).filter(Boolean));
   const todos = listaElegivel(col.dados as Comentario[], col.conta);
-  const lista = todos.filter((u) => !sorteados.has(u));
+  // Comentários impróprios: ofensa clara desclassifica sozinha (o operador pode reinstalar); o resto só se o operador desclassificar
+  const reinst = new Set(decisoes.r);
+  const desclassificados: any[] = [], reinstalados: any[] = [];
+  for (const sn of analisarComentarios(col.dados, col.conta)) {
+    if (sn.nivel !== "auto") continue;
+    if (reinst.has(sn.usuario)) reinstalados.push({ usuario: sn.usuario, termos: sn.termos });
+    else desclassificados.push({ usuario: sn.usuario, origem: "automatico", motivo: sn.categorias.join(" + ") + ": " + sn.termos.join(", "), comentarios: sn.comentarios.map((c: any) => c.id) });
+  }
+  for (const m of decisoes.m) {
+    if (todos.includes(m.usuario) && !desclassificados.some((d) => d.usuario === m.usuario)) desclassificados.push({ usuario: m.usuario, origem: "manual", motivo: m.motivo });
+  }
+  const fora = new Set([...sorteados, ...desclassificados.map((d) => d.usuario)]);
+  const lista = todos.filter((u) => !fora.has(u));
   const excluidos = todos.filter((u) => sorteados.has(u));
-  if (!lista.length) throw new Erro(400, todos.length ? "Todos os participantes desta publicação já foram sorteados." : "Nenhum participante nesta publicação.");
+  if (!lista.length) throw new Erro(400, todos.length ? "Todos os participantes desta publicação já foram sorteados ou desclassificados." : "Nenhum participante nesta publicação.");
   const listaHash = await sha256(lista.join("\n"));
   const semente = hexAleatorio(32);
   const sementeFinal = await sha256(`${listaHash}|${semente}|${col.id}`);
@@ -372,6 +452,7 @@ async function sortear(coletaId: string, suplentes: number, novo: boolean, req: 
     total_participantes: lista.length, participantes: lista, lista_hash: listaHash, semente,
     semente_final: sementeFinal, quantidade: k, resultado, algoritmo: ALG,
     excluidos, anteriores: anteriores.map((r) => r.id),
+    desclassificados, reinstalados, filtro_versao: FILTRO_VERSAO,
   }).select("*").single();
   if (error) {
     // clique duplo ou dois operadores ao mesmo tempo: devolve o sorteio que já foi registrado com este número
@@ -381,7 +462,7 @@ async function sortear(coletaId: string, suplentes: number, novo: boolean, req: 
   }
   await registrar("SORTEIO_REALIZADO", {
     resultado_id: ins.id, coleta_id: col.id, permalink: col.permalink, sorteio_numero: ins.sorteio_numero, novo_sorteio: novo,
-    total_participantes: lista.length, ja_sorteados_excluidos: excluidos.length, lista_hash: listaHash, semente_final: sementeFinal, ganhador: resultado[0],
+    total_participantes: lista.length, ja_sorteados_excluidos: excluidos.length, desclassificados: desclassificados.length, reinstalados: reinstalados.length, lista_hash: listaHash, semente_final: sementeFinal, ganhador: resultado[0],
   }, req);
   return { ...ins, ja_existia: false };
 }
@@ -487,7 +568,7 @@ Deno.serve(async (req: Request) => {
       await exigirOperador(req);
       const id = q.get("sortear")!;
       if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
-      body = await sortear(id, parseInt(q.get("suplentes") ?? "0") || 0, q.get("novo") === "1", req);
+      body = await sortear(id, parseInt(q.get("suplentes") ?? "0") || 0, q.get("novo") === "1", lerDecisoes(q.get("decisoes")), req);
     } else {
       throw new Erro(400, "Requisição inválida.");
     }
