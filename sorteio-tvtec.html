@@ -428,7 +428,7 @@ function novoEstado(){
     config: { titulo:"Sorteio da camiseta comemorativa – Paulista FC homenageia os 30 anos da TVTEC", perfil:"tvtecjundiai",
       premio:"1 camiseta oficial do Paulista Futebol Clube com o logotipo da TVTEC (edição 30 anos)",
       post:"", data:"", suplentes:0, seguir:"conferencia",
-      regras:"Para participar: 1) seguir o perfil @tvtecjundiai; 2) comentar na publicação oficial do sorteio. Participa apenas quem escreve o comentário na publicação; perfis marcados com @ dentro de comentários não participam. Cada pessoa tem 1 chance, independente do número de comentários. Perfis falsos, de sorteio ou de funcionários da emissora não participam. O ganhador será contatado pelo perfil oficial e terá 7 dias para responder; caso contrário, será feito um novo sorteio." },
+      regras:"Para participar: 1) seguir o perfil @tvtecjundiai; 2) comentar na publicação oficial do sorteio. Vale como participação qualquer comentário na publicação, seja uma mensagem ou a marcação (@) de outra pessoa. Quem foi marcado só concorre se também entrar, seguir o perfil e comentar na publicação. Cada pessoa tem 1 chance, independente do número de comentários. Perfis falsos, de sorteio ou de funcionários da emissora não participam. O ganhador será contatado pelo perfil oficial e terá 7 dias para responder; caso contrário, será feito um novo sorteio." },
     raw: { comentarios:"", seguidores:"", excluir:"" },
     proc: null,           // resultado do processamento (antes de congelar)
     coleta: null,         // coleta oficial do Instagram (id, hash, data)
@@ -1064,7 +1064,7 @@ async function rBuscar(){
     if(nRev) avisos.push(nRev + " perfil(is) com comentário para revisar (veja “Comentários impróprios” abaixo).");
     if(R.impedidos.length) avisos.push(R.impedidos.length + " perfil(is) da lista de impedidos (Modo avançado) comentou(aram) e ficou(aram) de fora.");
     if(!R.lista.length && todosPerfis.length) avisos.push("Todos os participantes desta publicação já foram sorteados, desclassificados ou impedidos de participar.");
-    $("rInfo").innerHTML = `Participa somente quem <b>escreveu um comentário</b> (ou resposta) nesta publicação. Perfis apenas marcados com @ dentro de comentários, ou indicados na publicação, <b>não participam</b>.${soMarcados.length ? ` Nesta publicação, ${soMarcados.length.toLocaleString("pt-BR")} perfil(is) foram só marcados e ficaram de fora.` : ""} Cada perfil conta uma vez; @${esc(j.conta)} não participa.` + (avisos.length ? `<br><b>Atenção:</b> ${avisos.map(esc).join("<br>")}` : "");
+    $("rInfo").innerHTML = `Cada comentário (ou resposta) nesta publicação vale, seja uma mensagem ou só a marcação de alguém com @. Quem foi apenas marcado <b>só concorre se ele mesmo comentar</b> na publicação.${soMarcados.length ? ` Nesta publicação, ${soMarcados.length.toLocaleString("pt-BR")} perfil(is) foram só marcados e ficaram de fora.` : ""} Cada perfil conta uma vez; @${esc(j.conta)} não participa.` + (avisos.length ? `<br><b>Atenção:</b> ${avisos.map(esc).join("<br>")}` : "");
     $("rBusca").value = ""; rRenderLista();
     $("rPasso2").classList.remove("off"); $("rSortear").disabled = !R.lista.length; $("rNovoSorteio").disabled = true; rMsg("rMsg2","");
   }catch(e){ rMsg("rMsg1", esc(e.message || String(e))); }
