@@ -5,9 +5,11 @@
 // Operador (exige cabeçalho x-sorteio-pin):
 //   GET ?url=<link da publicação>&respostas=1|0   -> coleta os comentários
 //   POST ?importar=1 {permalink, conta, comentarios:[{username,text}]} -> registra lista colada
-//   GET ?sortear=<coleta_id>&suplentes=5           -> sorteia (uma única vez por coleta)
+//   GET ?sortear=<coleta_id>&suplentes=0[&novo=1]  -> sorteia; sem novo=1 não repete o sorteio da mesma coleta;
+//                                                     com novo=1 sorteia de novo, sem quem já foi sorteado na publicação
 //   GET ?seguir=<coleta_id>&usuario=<perfil>       -> o perfil segue a conta? (quando a Meta permitir)
 //   GET ?limpar=<coleta_id|->&sorteada=0|1        -> registra no log que a lista foi limpa
+//   GET ?limparsorteios=1&motivo=<texto>           -> arquiva os sorteios realizados (nada é apagado)
 // Público (auditoria):
 //   GET ?auditoria=1&ultimos=30  |  ?auditoria=1&depois=<seq>&limite=500
 // Público:
@@ -206,12 +208,27 @@ async function coletar(link: string, respostas: boolean, req: Request) {
     inclui_respostas: respostas, hash_coleta: hash, duracao_ms: duracao,
   }, req);
 
-  const { count: anteriores } = await sb.from("sorteio_resultados").select("id", { count: "exact", head: true }).eq("shortcode", sc);
+  const sorteados = await jaSorteados(sc);
   return {
     coleta_id: ins.id, coletado_em: ins.coletado_em, conta: eu.username,
     media: { id: media.id, permalink: media.permalink, timestamp: media.timestamp, comments_count: media.comments_count ?? null, legenda: (media.caption ?? "").slice(0, 200) },
-    inclui_respostas: respostas, total: out.length, hash, duracao_ms: duracao, sorteios_anteriores: anteriores ?? 0, comentarios: out,
+    inclui_respostas: respostas, total: out.length, hash, duracao_ms: duracao, sorteios_anteriores: sorteados.length, ja_sorteados: sorteados, comentarios: out,
   };
+}
+
+// Sorteios arquivados ("Limpar sorteios realizados"): saem da lista e não excluem ninguém, mas continuam guardados
+async function arquivadosSet(): Promise<Set<string>> {
+  const { data } = await sb.from("sorteio_arquivados").select("resultado_id");
+  return new Set((data ?? []).map((r: any) => String(r.resultado_id)));
+}
+
+// Quem já foi sorteado (ganhador de cada sorteio ativo) nesta publicação
+async function jaSorteados(sc: string) {
+  const arq = await arquivadosSet();
+  const { data } = await sb.from("sorteio_resultados").select("id, sorteio_numero, resultado")
+    .eq("shortcode", sc).order("sorteio_numero", { ascending: true });
+  return (data ?? []).filter((r: any) => !arq.has(String(r.id))).map((r: any) => ({ usuario: String(r.resultado?.[0] ?? ""), sorteio_numero: r.sorteio_numero, resultado_id: r.id }))
+    .filter((x: any) => x.usuario);
 }
 
 // Registra uma lista de comentários colada pelo operador (texto copiado da publicação)
@@ -242,11 +259,11 @@ async function importar(corpo: any, req: Request) {
   await registrar("COLETA_REALIZADA", {
     fonte: "colagem", coleta_id: ins.id, conta, permalink, total_lido: out.length, hash_coleta: hash,
   }, req);
-  const { count: anteriores } = await sb.from("sorteio_resultados").select("id", { count: "exact", head: true }).eq("shortcode", sc);
+  const sorteados = await jaSorteados(sc);
   return {
     coleta_id: ins.id, coletado_em: ins.coletado_em, conta, fonte: "colagem",
     media: { id: "colagem", permalink, timestamp: null, comments_count: null, legenda: "" },
-    inclui_respostas: true, total: out.length, hash, sorteios_anteriores: anteriores ?? 0, comentarios: out,
+    inclui_respostas: true, total: out.length, hash, sorteios_anteriores: sorteados.length, ja_sorteados: sorteados, comentarios: out,
   };
 }
 
@@ -322,34 +339,68 @@ async function sortearIndices(lista: string[], semente: string, k: number): Prom
   return out;
 }
 
-async function sortear(coletaId: string, suplentes: number, req: Request) {
-  const { data: existente } = await sb.from("sorteio_resultados").select("*").eq("coleta_id", coletaId).maybeSingle();
-  if (existente) return { ...existente, ja_existia: true };
+async function sortear(coletaId: string, suplentes: number, novo: boolean, req: Request) {
   const { data: col } = await sb.from("sorteio_coletas").select("id, conta, permalink, shortcode, dados").eq("id", coletaId).maybeSingle();
   if (!col) throw new Erro(404, "Coleta não encontrada.");
-  const lista = listaElegivel(col.dados as Comentario[], col.conta);
-  if (!lista.length) throw new Erro(400, "Nenhum participante nesta publicação.");
+  const { data: prev } = await sb.from("sorteio_resultados").select("id, coleta_id, sorteio_numero, resultado")
+    .eq("shortcode", col.shortcode).order("sorteio_numero", { ascending: true });
+  const todosAnteriores: any[] = prev ?? [];
+  const arq = await arquivadosSet();
+  const anteriores: any[] = todosAnteriores.filter((r) => !arq.has(String(r.id)));
+  // Sem "novo sorteio": se esta coleta já foi sorteada, devolve o resultado dela (evita sortear duas vezes sem querer)
+  if (!novo) {
+    const daColeta = anteriores.filter((r) => r.coleta_id === col.id);
+    if (daColeta.length) {
+      const { data: ultimo } = await sb.from("sorteio_resultados").select("*").eq("id", daColeta[daColeta.length - 1].id).maybeSingle();
+      if (ultimo) return { ...ultimo, ja_existia: true };
+    }
+  }
+  // Quem já foi sorteado nesta publicação não concorre de novo
+  const sorteados = new Set(anteriores.map((r) => String(r.resultado?.[0] ?? "")).filter(Boolean));
+  const todos = listaElegivel(col.dados as Comentario[], col.conta);
+  const lista = todos.filter((u) => !sorteados.has(u));
+  const excluidos = todos.filter((u) => sorteados.has(u));
+  if (!lista.length) throw new Erro(400, todos.length ? "Todos os participantes desta publicação já foram sorteados." : "Nenhum participante nesta publicação.");
   const listaHash = await sha256(lista.join("\n"));
   const semente = hexAleatorio(32);
   const sementeFinal = await sha256(`${listaHash}|${semente}|${col.id}`);
   const k = Math.min(lista.length, 1 + Math.max(0, Math.min(20, suplentes)));
   const resultado = await sortearIndices(lista, sementeFinal, k);
-  const { count } = await sb.from("sorteio_resultados").select("id", { count: "exact", head: true }).eq("shortcode", col.shortcode);
+  const numero = Math.max(0, ...todosAnteriores.map((r) => Number(r.sorteio_numero) || 0)) + 1;
   const { data: ins, error } = await sb.from("sorteio_resultados").insert({
-    coleta_id: col.id, permalink: col.permalink, shortcode: col.shortcode, sorteio_numero: (count ?? 0) + 1,
+    coleta_id: col.id, permalink: col.permalink, shortcode: col.shortcode, sorteio_numero: numero,
     total_participantes: lista.length, participantes: lista, lista_hash: listaHash, semente,
     semente_final: sementeFinal, quantidade: k, resultado, algoritmo: ALG,
+    excluidos, anteriores: anteriores.map((r) => r.id),
   }).select("*").single();
   if (error) {
-    const { data: corrida } = await sb.from("sorteio_resultados").select("*").eq("coleta_id", coletaId).maybeSingle();
-    if (corrida) return { ...corrida, ja_existia: true };
+    // clique duplo ou dois operadores ao mesmo tempo: devolve o sorteio que já foi registrado com este número
+    const { data: corrida } = await sb.from("sorteio_resultados").select("*").eq("shortcode", col.shortcode).eq("sorteio_numero", numero).maybeSingle();
+    if (corrida && corrida.coleta_id === col.id) return { ...corrida, ja_existia: true };
     throw new Erro(500, "Falha ao registrar o sorteio: " + error.message);
   }
   await registrar("SORTEIO_REALIZADO", {
-    resultado_id: ins.id, coleta_id: col.id, permalink: col.permalink, sorteio_numero: ins.sorteio_numero,
-    total_participantes: lista.length, lista_hash: listaHash, semente_final: sementeFinal, ganhador: resultado[0],
+    resultado_id: ins.id, coleta_id: col.id, permalink: col.permalink, sorteio_numero: ins.sorteio_numero, novo_sorteio: novo,
+    total_participantes: lista.length, ja_sorteados_excluidos: excluidos.length, lista_hash: listaHash, semente_final: sementeFinal, ganhador: resultado[0],
   }, req);
   return { ...ins, ja_existia: false };
+}
+
+// "Limpar sorteios realizados": arquiva todos os sorteios ativos (nada é apagado) e grava no log de auditoria
+async function limparSorteios(motivo: string, req: Request) {
+  const m = motivo.trim().slice(0, 200);
+  if (!m) throw new Erro(400, "Informe o motivo da limpeza.");
+  const arq = await arquivadosSet();
+  const { data } = await sb.from("sorteio_resultados").select("id, shortcode, sorteio_numero, resultado").order("realizado_em", { ascending: true });
+  const alvo = (data ?? []).filter((r: any) => !arq.has(String(r.id)));
+  if (!alvo.length) return { arquivados: 0 };
+  const { error } = await sb.from("sorteio_arquivados").insert(alvo.map((r: any) => ({ resultado_id: r.id, motivo: m })));
+  if (error) throw new Erro(500, "Falha ao arquivar os sorteios: " + error.message);
+  await registrar("SORTEIOS_LIMPOS", {
+    quantidade: alvo.length, motivo: m,
+    sorteios: alvo.map((r: any) => ({ id: r.id, publicacao: r.shortcode, numero: r.sorteio_numero, ganhador: r.resultado?.[0] })),
+  }, req);
+  return { arquivados: alvo.length };
 }
 
 // O operador limpou a lista na tela (a coleta continua guardada, imutável)
@@ -395,6 +446,9 @@ Deno.serve(async (req: Request) => {
           .gt("seq", depois).order("seq", { ascending: true }).limit(lim);
         body = data ?? [];
       }
+    } else if (q.get("limparsorteios")) {
+      await exigirOperador(req);
+      body = await limparSorteios(q.get("motivo") ?? "", req);
     } else if (q.get("limpar")) {
       await exigirOperador(req);
       const v = q.get("limpar")!;
@@ -415,14 +469,17 @@ Deno.serve(async (req: Request) => {
     } else if (q.get("resultado")) {
       const id = q.get("resultado")!;
       if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
-      const { data } = await sb.from("sorteio_resultados").select("*").or(`id.eq.${id},coleta_id.eq.${id}`).maybeSingle();
+      let { data } = await sb.from("sorteio_resultados").select("*").eq("id", id).maybeSingle();
+      if (!data) ({ data } = await sb.from("sorteio_resultados").select("*").eq("coleta_id", id).order("sorteio_numero", { ascending: false }).limit(1).maybeSingle());
       if (!data) throw new Erro(404, "Sorteio não encontrado.");
-      body = data;
+      const { data: arq } = await sb.from("sorteio_arquivados").select("arquivado_em, motivo").eq("resultado_id", data.id).maybeSingle();
+      body = arq ? { ...data, arquivado_em: arq.arquivado_em, arquivado_motivo: arq.motivo } : data;
     } else if (q.get("historico")) {
+      const arq = await arquivadosSet();
       const { data } = await sb.from("sorteio_resultados")
         .select("id, realizado_em, coleta_id, permalink, sorteio_numero, total_participantes, resultado")
-        .order("realizado_em", { ascending: false }).limit(30);
-      body = data ?? [];
+        .order("realizado_em", { ascending: false }).limit(200);
+      body = (data ?? []).filter((r: any) => !arq.has(String(r.id))).slice(0, 30);
     } else if (q.get("url")) {
       await exigirOperador(req);
       body = await coletar(q.get("url")!, q.get("respostas") !== "0", req);
@@ -430,7 +487,7 @@ Deno.serve(async (req: Request) => {
       await exigirOperador(req);
       const id = q.get("sortear")!;
       if (!UUID.test(id)) throw new Erro(400, "Identificador inválido.");
-      body = await sortear(id, parseInt(q.get("suplentes") ?? "5") || 0, req);
+      body = await sortear(id, parseInt(q.get("suplentes") ?? "0") || 0, q.get("novo") === "1", req);
     } else {
       throw new Erro(400, "Requisição inválida.");
     }

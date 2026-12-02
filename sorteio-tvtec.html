@@ -169,6 +169,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
         <input id="rBusca" type="text" placeholder="Conferir um @ na lista">
         <div class="chips" id="rLista"></div>
         <button class="btn" id="rSortear" disabled>Sortear ganhador</button>
+        <button class="btn ghost" id="rNovoSorteio" disabled>Novo sorteio</button>
         <button class="btn ghost" id="rLimpar2">Limpar lista</button>
         <div id="rMsg2"></div>
       </div>
@@ -187,15 +188,17 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
         <div id="rSuplentes"></div>
         <div id="rVerif"></div>
         <button class="btn ghost hidden" id="rCopiar">Copiar link de verificação</button>
-        <button class="btn ghost hidden" id="rNovo">Limpar e novo sorteio</button>
+        <button class="btn ghost hidden" id="rNovo">Limpar lista e recomeçar</button>
       </div>
     </div>
   </section>
 
   <section class="card">
     <h2>Sorteios realizados</h2>
-    <p class="sub">Todos os sorteios ficam registrados publicamente e não podem ser apagados.</p>
+    <p class="sub">Cada sorteio fica registrado publicamente, com link de verificação. Ao limpar a lista, os sorteios saem desta tabela e quem já ganhou volta a poder concorrer, mas nada é apagado: os registros continuam guardados e a limpeza fica gravada na auditoria.</p>
     <div class="tablewrap"><table><thead><tr><th>Data</th><th>Publicação</th><th>Participantes</th><th>Ganhador</th><th></th></tr></thead><tbody id="rHist"><tr><td colspan="5">Carregando…</td></tr></tbody></table></div>
+    <button class="btn ghost" id="hLimpar">Limpar sorteios realizados</button>
+    <div id="hMsg"></div>
   </section>
 
   <section class="card" id="auditoriaCard">
@@ -516,10 +519,11 @@ async function buscarIG(){
   const link = $("igLink").value.trim();
   if(!RE_LINK_IG.test(link)){ igMsg("Cole o link de uma publicação do Instagram, ex.: https://www.instagram.com/p/XXXXXXXXX/"); return; }
   const resp = $("igRespostas").checked;
+  if(!$("rPin").value){ igMsg("Digite a senha do operador no campo do topo da página (passo 1)."); return; }
   $("bBuscarIG").disabled = true;
   igMsg("Lendo os comentários no Instagram… publicações com muitos comentários podem levar alguns minutos. Não feche a página.");
   try{
-    const r = await fetch(`${API_IG}?url=${encodeURIComponent(link)}&respostas=${resp?1:0}`);
+    const r = await fetch(`${API_IG}?url=${encodeURIComponent(link)}&respostas=${resp?1:0}`, { headers:{ "x-sorteio-pin": $("rPin").value } });
     const j = await r.json().catch(() => ({}));
     if(!r.ok) throw new Error(j.erro || `Falha na coleta (HTTP ${r.status}).`);
     const h = await sha256(JSON.stringify(j.comentarios));
@@ -826,7 +830,7 @@ $("bVerif").onclick = () => {
 };
 
 /* ================= SORTEIO SIMPLES (link → participantes → ganhador) ================= */
-const R = { coleta:null, lista:[], res:null };
+const R = { coleta:null, lista:[], res:null, sorteados:[] };
 function rMsg(el, html, tipo=""){ $(el).innerHTML = html ? `<div class="alert ${tipo}">${html}</div>` : ""; }
 async function apiIG(params, operador=false){
   const h = operador ? { "x-sorteio-pin": $("rPin").value } : {};
@@ -857,7 +861,7 @@ function lerTextoInstagram(txt){
   let autor = null;
   for(let i = 0; i < L.length; i++){
     const cand = L[i].replace(/^@/, "");
-    if(!RE_USER.test(cand.toLowerCase()) || cand.length < 2 || !/[a-z_.]/i.test(cand)) continue;
+    if(!RE_USER.test(cand.toLowerCase()) || cand.length < 2 || !/[a-z_.]/i.test(cand) || /^(seguindo|seguir|follow|following|responder|reply)$/i.test(cand)) continue;
     let j = i + 1;
     while(j < L.length && RE_ENTRE_IG.test(L[j])) j++;
     if(j < L.length && RE_TEMPO_IG.test(L[j])){
@@ -897,7 +901,11 @@ async function rBuscar(){
       j = await apiIG({ url: link, respostas: 1 }, true);
     }
     if(await sha256(JSON.stringify(j.comentarios)) !== j.hash) throw new Error("Conferência da coleta falhou. Tente novamente.");
-    R.coleta = j; R.lista = listaElegivelIG(j.comentarios, j.conta);
+    R.coleta = j; R.res = null; R.sorteados = j.ja_sorteados || [];
+    const todosPerfis = listaElegivelIG(j.comentarios, j.conta);
+    const foraSet = new Set(R.sorteados.map(x => x.usuario));
+    R.lista = todosPerfis.filter(u => !foraSet.has(u));
+    const foraAqui = R.sorteados.filter(x => todosPerfis.includes(x.usuario));
     const f = n => Number(n).toLocaleString("pt-BR");
     const proprios = j.comentarios.filter(c => String(c.username||"").toLowerCase() === String(j.conta).toLowerCase()).length;
     rMsg("rMsg1", j.fonte === "colagem"
@@ -907,9 +915,11 @@ async function rBuscar(){
     const avisos = [];
     if(j.media.comments_count != null && j.media.comments_count !== j.total) avisos.push(`O Instagram informa ${f(j.media.comments_count)} comentários; foram lidos ${f(j.total)} (comentários ocultos ou filtrados como spam não aparecem para nenhum app).`);
     if(j.sorteios_anteriores) avisos.push(`Esta publicação já teve ${j.sorteios_anteriores} sorteio(s) registrado(s). Um novo sorteio também ficará público.`);
+    if(foraAqui.length) avisos.push(`Já sorteados nesta publicação e fora do novo sorteio: ${foraAqui.map(x => "@" + x.usuario + " (" + x.sorteio_numero + "º sorteio)").join(", ")}.`);
+    if(!R.lista.length && todosPerfis.length) avisos.push("Todos os participantes desta publicação já foram sorteados.");
     $("rInfo").innerHTML = `Somente quem comentou nesta publicação. Cada perfil conta uma vez; @${esc(j.conta)} não participa.` + (avisos.length ? `<br><b>Atenção:</b> ${avisos.map(esc).join("<br>")}` : "");
     $("rBusca").value = ""; rRenderLista();
-    $("rPasso2").classList.remove("off"); $("rSortear").disabled = !R.lista.length; rMsg("rMsg2","");
+    $("rPasso2").classList.remove("off"); $("rSortear").disabled = !R.lista.length; $("rNovoSorteio").disabled = true; rMsg("rMsg2","");
   }catch(e){ rMsg("rMsg1", esc(e.message || String(e))); }
   finally{ $("rBuscar").disabled = false; rAuditoria(); }
 }
@@ -925,26 +935,37 @@ function rAnimar(final, lista){
     })(t0);
   });
 }
-async function rSortear(){
+async function rSortear(novo){
   if(!R.coleta) return;
-  if(!confirm(`Sortear entre ${R.lista.length.toLocaleString("pt-BR")} participantes? O resultado fica registrado e não pode ser refeito.`)) return;
-  $("rSortear").disabled = true; $("rBuscar").disabled = true;
+  const n = R.lista.length.toLocaleString("pt-BR");
+  const fora = R.sorteados.length ? ` Quem já foi sorteado nesta publicação (${R.sorteados.map(x => "@" + x.usuario).join(", ")}) fica de fora.` : "";
+  if(!confirm(`${novo ? "Fazer um NOVO sorteio" : "Sortear"} entre ${n} participantes?${fora} O resultado fica registrado e público.`)) return;
+  $("rSortear").disabled = true; $("rNovoSorteio").disabled = true; $("rBuscar").disabled = true;
   try{
-    const res = await apiIG({ sortear: R.coleta.coleta_id, suplentes: 0 }, true);
+    const res = await apiIG({ sortear: R.coleta.coleta_id, suplentes: 0, novo: novo ? 1 : 0 }, true);
     R.res = res;
     $("rPasso3").classList.remove("off");
     $("rPasso3").scrollIntoView({ behavior:"smooth", block:"center" });
     await rAnimar(res.resultado[0], res.participantes);
+    const ganhador = res.resultado[0];
+    R.sorteados = R.sorteados.filter(x => x.usuario !== ganhador).concat([{ usuario:ganhador, sorteio_numero:res.sorteio_numero, resultado_id:res.id }]);
+    R.lista = res.participantes.filter(u => u !== ganhador);
+    $("rTotal").textContent = `${R.lista.length.toLocaleString("pt-BR")} perfis`;
+    rRenderLista();
     rMostrar(res);
     rHistorico(); rAuditoria();
-  }catch(e){ rMsg("rMsg2", esc(e.message || String(e))); $("rSortear").disabled = false; }
-  finally{ $("rBuscar").disabled = false; }
+  }catch(e){ rMsg("rMsg2", esc(e.message || String(e))); }
+  finally{
+    $("rBuscar").disabled = false;
+    $("rSortear").disabled = !!R.res || !R.lista.length;
+    $("rNovoSorteio").disabled = !R.res || !R.lista.length;
+  }
 }
 function rMostrar(res){
   $("rPasso3").classList.remove("off");
-  $("rLbl").textContent = "Ganhador(a)";
+  $("rLbl").textContent = res.sorteio_numero > 1 ? `Ganhador(a) · ${res.sorteio_numero}º sorteio` : "Ganhador(a)";
   $("rNome").innerHTML = `<a href="https://www.instagram.com/${esc(res.resultado[0])}/" target="_blank" rel="noopener" style="color:inherit">@${esc(res.resultado[0])}</a>`;
-  $("rSub").textContent = `Sorteado entre ${Number(res.total_participantes).toLocaleString("pt-BR")} participantes em ${new Date(res.realizado_em).toLocaleString("pt-BR")} · código ${res.id}`;
+  $("rSub").textContent = `Sorteado entre ${Number(res.total_participantes).toLocaleString("pt-BR")} participantes em ${new Date(res.realizado_em).toLocaleString("pt-BR")} · código ${res.id}` + (res.excluidos && res.excluidos.length ? ` · já sorteados e fora deste sorteio: ${res.excluidos.map(u => "@" + u).join(", ")}` : "");
   $("rSuplentes").innerHTML = res.resultado.length > 1 ? `<p class="hint" style="margin-top:10px">Se o ganhador não cumprir as regras (ex.: não seguir @tvtecjundiai), assume o próximo suplente, nesta ordem:</p><ol>${res.resultado.slice(1).map(u => `<li><a href="https://www.instagram.com/${esc(u)}/" target="_blank" rel="noopener">@${esc(u)}</a></li>`).join("")}</ol>` : "";
   $("rCopiar").classList.remove("hidden"); $("rNovo").classList.remove("hidden");
   rVerificar(res.id);
@@ -980,8 +1001,13 @@ async function rVerificar(id){
     const res = await apiIG({ resultado:id });
     const col = await apiIG({ coleta:res.coleta_id });
     ok(await sha256(JSON.stringify(col.dados)) === col.hash, `Coleta oficial íntegra (${Number(col.total_coletado).toLocaleString("pt-BR")} comentários de @${col.conta})`);
-    const lista = listaElegivelIG(col.dados, col.conta);
-    ok(JSON.stringify(lista) === JSON.stringify(res.participantes), "Participantes = exatamente quem comentou na publicação");
+    const todos = listaElegivelIG(col.dados, col.conta);
+    const anteriores = res.anteriores || [];
+    const venceramAntes = new Set();
+    for(const aid of anteriores){ try{ const r0 = await apiIG({ resultado: aid }); if(r0.resultado && r0.resultado[0]) venceramAntes.add(r0.resultado[0]); }catch(e){ venceramAntes.add("?erro:" + aid); } }
+    const lista = todos.filter(u => !venceramAntes.has(u));
+    ok(JSON.stringify(lista) === JSON.stringify(res.participantes), anteriores.length ? "Participantes = quem comentou, menos quem já tinha sido sorteado nesta publicação" : "Participantes = exatamente quem comentou na publicação");
+    if(anteriores.length) ok(JSON.stringify(todos.filter(u => venceramAntes.has(u))) === JSON.stringify(res.excluidos || []), "Quem ficou de fora por já ter sido sorteado confere com os sorteios anteriores");
     ok(await sha256(lista.join("\n")) === res.lista_hash, "Hash da lista de participantes confere");
     const sf = await sha256(`${res.lista_hash}|${res.semente}|${res.coleta_id}`);
     ok(sf === res.semente_final, "Semente do sorteio confere");
@@ -999,17 +1025,17 @@ async function rHistorico(){
   }catch(e){ $("rHist").innerHTML = `<tr><td colspan="5">Não foi possível carregar o histórico.</td></tr>`; }
 }
 /* ---------- limpar lista ---------- */
-function rReset(){
+function rReset(semRolar){
   R.coleta = null; R.res = null; R.lista = [];
   $("rLink").value = ""; $("rTexto").value = ""; $("rBusca").value = ""; $("rLista").innerHTML = "";
   rMsg("rMsg1",""); rMsg("rMsg2","");
   $("rPasso2").classList.add("off"); $("rPasso3").classList.add("off");
-  $("rTotal").textContent = "—"; $("rSortear").disabled = true;
+  $("rTotal").textContent = "—"; $("rSortear").disabled = true; $("rNovoSorteio").disabled = true; R.sorteados = [];
   $("rNome").textContent = "—"; $("rLbl").textContent = "Aguardando"; $("rSub").textContent = "";
   $("rSuplentes").innerHTML = ""; $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rVerif").innerHTML = "";
   $("rCopiar").classList.add("hidden"); $("rNovo").classList.add("hidden");
   try{ history.replaceState(null, "", location.pathname); }catch(e){}
-  window.scrollTo({ top:0, behavior:"smooth" });
+  if(!semRolar) window.scrollTo({ top:0, behavior:"smooth" });
 }
 async function rLimpar(semConfirmar){
   const temAlgo = R.coleta || R.res || R.lista.length || $("rLink").value || $("rTexto").value;
@@ -1022,7 +1048,7 @@ async function rLimpar(semConfirmar){
 }
 
 /* ---------- registro de auditoria (servidor) ---------- */
-const EV_NOMES = { COLETA_REALIZADA:"Coleta de comentários", LISTA_LIMPA:"Lista limpa", SORTEIO_REALIZADO:"Sorteio realizado", VERIFICACAO_SEGUIDOR:"Verificação de seguidor", SENHA_INCORRETA:"Senha incorreta" };
+const EV_NOMES = { COLETA_REALIZADA:"Coleta de comentários", LISTA_LIMPA:"Lista limpa", SORTEIO_REALIZADO:"Sorteio realizado", VERIFICACAO_SEGUIDOR:"Verificação de seguidor", SENHA_INCORRETA:"Senha incorreta", SORTEIOS_LIMPOS:"Sorteios limpos" };
 function aResumo(e){
   let d = {}; try{ d = JSON.parse(e.dados); }catch(_){}
   const f = n => Number(n).toLocaleString("pt-BR");
@@ -1032,6 +1058,7 @@ function aResumo(e){
     case "LISTA_LIMPA": t = (d.sorteada ? "Após o sorteio" : "Antes de sortear") + (d.total_coletado != null ? ` · ${f(d.total_coletado)} comentários` : "") + (d.permalink ? ` · ${d.permalink}` : ""); break;
     case "SORTEIO_REALIZADO": t = `Ganhador @${d.ganhador} entre ${f(d.total_participantes)} participantes (${d.sorteio_numero}º sorteio)` + (d.permalink ? ` · ${d.permalink}` : ""); break;
     case "VERIFICACAO_SEGUIDOR": t = `@${d.usuario}: ${d.seguindo === true ? "segue a conta" : d.seguindo === false ? "NÃO segue a conta" : "não foi possível confirmar"}`; break;
+    case "SORTEIOS_LIMPOS": t = `${f(d.quantidade)} sorteio(s) arquivado(s) · motivo: ${d.motivo || "-"}`; break;
     case "SENHA_INCORRETA": t = `Tentativa com senha incorreta (${d.acao || "-"})`; break;
     default: t = String(e.dados).slice(0, 160);
   }
@@ -1073,8 +1100,24 @@ async function aBaixar(){
   }catch(e){ $("aMsg").innerHTML = `<div class="alert">Não foi possível baixar agora: ${esc(e.message||e)}</div>`; }
 }
 
+async function hLimpar(){
+  if(!$("rPin").value){ rMsg("hMsg", "Digite a senha do operador no campo do topo da página (passo 1)."); return; }
+  if(!confirm("Limpar a lista de sorteios realizados?\n\n• Os sorteios saem desta tabela e quem já ganhou passa a poder concorrer de novo.\n• Nada é apagado: os registros continuam guardados, com link de verificação, e a limpeza fica gravada na auditoria.")) return;
+  const motivo = prompt("Motivo da limpeza (obrigatório, fica público na auditoria). Ex.: sorteios de teste");
+  if(!motivo || !motivo.trim()) return;
+  $("hLimpar").disabled = true;
+  try{
+    const r = await apiIG({ limparsorteios: 1, motivo: motivo.trim() }, true);
+    rMsg("hMsg", r.arquivados ? `${r.arquivados} sorteio(s) arquivado(s). Motivo registrado na auditoria: ${esc(motivo.trim())}` : "Não havia sorteios para limpar.", "ok");
+    if(R.coleta || R.res || R.lista.length) rReset(true);
+    rHistorico(); rAuditoria();
+  }catch(e){ rMsg("hMsg", esc(e.message || String(e))); }
+  finally{ $("hLimpar").disabled = false; }
+}
+$("hLimpar").onclick = hLimpar;
 $("rBuscar").onclick = rBuscar;
-$("rSortear").onclick = rSortear;
+$("rSortear").onclick = () => rSortear(false);
+$("rNovoSorteio").onclick = () => rSortear(true);
 $("rBusca").oninput = rRenderLista;
 $("rLink").addEventListener("keydown", e => { if(e.key === "Enter") rBuscar(); });
 $("rCopiar").onclick = async () => {
@@ -1096,6 +1139,7 @@ $("aBaixar").onclick = aBaixar;
       R.lista = res.participantes; rRenderLista(); $("rPasso2").classList.remove("off"); $("rSortear").disabled = true;
       $("rInfo").textContent = "Participantes registrados deste sorteio (somente leitura).";
       rMostrar(res); $("rPasso3").scrollIntoView({ block:"center" });
+      if(res.arquivado_em) rMsg("rMsg1", `Este sorteio foi arquivado (limpo da lista) em ${new Date(res.arquivado_em).toLocaleString("pt-BR")}. Motivo: ${esc(res.arquivado_motivo || "-")}.`);
     }catch(e){ rMsg("rMsg1", "Sorteio não encontrado: " + esc(e.message||e)); }
   }
 })();
