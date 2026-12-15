@@ -93,13 +93,27 @@ async function exigirOperador(req: Request) {
 async function ig(url: string) {
   const r = await fetch(url);
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) throw new Erro(502, `Instagram respondeu com erro: ${j?.error?.message ?? `HTTP ${r.status}`}`);
+  if (!r.ok || j.error) {
+    const msg = String(j?.error?.message ?? `HTTP ${r.status}`);
+    const codigo = j?.error?.code;
+    if (/malformed|invalid oauth|session has expired|error validating access token|expired/i.test(msg) || codigo === 190) {
+      throw new Erro(502, `O token do Instagram (IG_ACCESS_TOKEN no Supabase) foi recusado pela Meta: ${msg}. Gere um novo token e salve-o de novo no Supabase (Edge Functions → Secrets), colando só o token, sem espaços, aspas nem quebra de linha.`);
+    }
+    throw new Erro(502, `Instagram respondeu com erro: ${msg}`);
+  }
   return j;
+}
+
+// Tira espaços, quebras de linha, aspas e "Bearer"/"access_token=" que costumam vir junto na colagem
+function limparToken(t: string): string {
+  let s = String(t || "").trim();
+  s = s.replace(/^(?:bearer\s+|access_token\s*=\s*)/i, "").replace(/^["'`]+|["'`]+$/g, "");
+  return s.replace(/\s+/g, "");
 }
 
 async function obterToken(): Promise<string> {
   const { data } = await sb.from("sorteio_ig_token").select("token, atualizado_em").eq("id", 1).maybeSingle();
-  let token = data?.token ?? Deno.env.get("IG_ACCESS_TOKEN") ?? "";
+  let token = limparToken(data?.token ?? Deno.env.get("IG_ACCESS_TOKEN") ?? "");
   if (!token) throw new Erro(503, "Conta do Instagram ainda não conectada: falta configurar o token (IG_ACCESS_TOKEN) no Supabase.");
   const idade = data ? Date.now() - Date.parse(data.atualizado_em) : Infinity;
   if (token.startsWith("IG") && idade > 7 * 864e5) {
