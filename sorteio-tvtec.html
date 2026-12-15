@@ -102,6 +102,44 @@ th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05
 pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font-size:12px}
 .tablewrap{overflow-x:auto}
 footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
+/* ---- tela do sorteio (palco): sempre escura, como um programa de TV ---- */
+.palco{--card:#1b1b1b;--ink:#f1f1f1;--muted:#b4b4b4;--line:#34343a;--bg:#0e0e10;--soft:#2a1619;--red:#e2324a;--ok:#4cc276;--bad:#ff6b5e;--warn:#e0a83a;
+  position:fixed;inset:0;z-index:50;overflow-y:auto;overflow-x:hidden;color:var(--ink);background:radial-gradient(1200px 700px at 50% -10%,#5a0f1c 0%,#1a0a0e 45%,#0a0a0b 100%)}
+.palco a{color:inherit}
+.palco-top{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid rgba(255,255,255,.08)}
+.palco-top img{height:42px;width:auto;display:block}
+.palco-tit{flex:1;min-width:0;font-weight:700;letter-spacing:.02em}
+.palco-tit small{display:block;color:var(--muted);font-weight:500;letter-spacing:0}
+.palco .btn{margin:0}
+.palco-corpo{max-width:1100px;margin:0 auto;padding:26px 22px 8px;display:grid;grid-template-columns:minmax(220px,340px) 1fr;gap:30px;align-items:center}
+.palco-camisa{position:relative;text-align:center}
+.palco-camisa::before{content:"";position:absolute;inset:-8% -12%;background:radial-gradient(closest-side,rgba(226,50,74,.45),transparent 70%);filter:blur(10px);z-index:0}
+.palco-camisa img{position:relative;z-index:1;width:100%;max-height:480px;object-fit:cover;object-position:center 45%;border-radius:16px;border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.palco-stage{text-align:center;padding:26px 14px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1)}
+.palco-stage .lbl{color:var(--muted);text-transform:uppercase;letter-spacing:.14em;font-size:13px}
+.palco-stage .name{font-size:clamp(30px,7vw,64px);font-weight:900;color:#fff;text-shadow:0 0 28px rgba(226,50,74,.7);min-height:1.3em;word-break:break-all;line-height:1.15;margin:8px 0}
+.palco-stage.girando .name{animation:pulsa .45s ease-in-out infinite alternate}
+.palco-stage.revelado .name{animation:revela .7s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes pulsa{from{opacity:.7}to{opacity:1}}
+@keyframes revela{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+.palco-botoes{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.palco-botoes .btn{padding:14px 26px;font-size:18px;border-radius:12px}
+.palco-botoes .btn.ghost{border-color:rgba(255,255,255,.3)}
+.palco-baixo{max-width:1100px;margin:0 auto;padding:8px 22px 40px}
+.palco-gan h3{margin:18px 0 0;font-size:15px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}
+.gan{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+.gan-item{display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);animation:revela .5s ease both}
+.gan-n{flex:0 0 46px;height:46px;border-radius:50%;background:var(--red);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px}
+.gan-u{flex:1;min-width:0;font-size:clamp(18px,3.4vw,26px);font-weight:800;word-break:break-all}
+.gan-u a{text-decoration:none}
+.gan-v{font-size:13px;color:var(--muted)}
+.gan-vazio{color:var(--muted);padding:14px;border:1px dashed rgba(255,255,255,.18);border-radius:12px;text-align:center}
+.det{margin-top:18px}
+.det.off{display:none}
+.palco.leitura .palco-gan{display:none}
+#palcoConfete{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60}
+@media (max-width:760px){.palco-corpo{grid-template-columns:1fr;gap:18px;padding-top:16px}.palco-camisa img{max-height:250px}.palco-top{padding:10px 14px}.palco-botoes .btn{padding:12px 18px;font-size:16px}}
+@media (prefers-reduced-motion:reduce){.palco-stage.girando .name,.palco-stage.revelado .name,.gan-item{animation:none}}
 .hidden{display:none!important}
 #certificado{display:none}
 @media print{
@@ -170,20 +208,39 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
         <p class="hint" id="rInfo">Somente quem comentou nesta publicação. Cada perfil conta uma vez; o perfil da emissora não participa.</p>
         <input id="rBusca" type="text" placeholder="Conferir um @ na lista">
         <div class="chips" id="rLista"></div>
-        <button class="btn" id="rSortear" disabled>Sortear ganhador</button>
-        <button class="btn ghost" id="rNovoSorteio" disabled>Novo sorteio</button>
-        <div id="rMsg2"></div>
+        <button class="btn" id="rAbrirPalco">Abrir tela do sorteio</button>
       </div>
     </div>
-    <div class="passo off" id="rPasso3">
-      <span class="num">3</span>
-      <div class="pc">
-        <h2>Resultado</h2>
-        <div class="stage" style="margin-top:8px">
+  </section>
+
+  <div class="palco hidden" id="palco" role="dialog" aria-modal="true" aria-label="Tela do sorteio">
+    <canvas id="palcoConfete"></canvas>
+    <div class="palco-top">
+      <img id="palcoLogo" alt="TVTEC">
+      <div class="palco-tit">Sorteio da camiseta comemorativa<small>Paulista FC homenageia os 30 anos da TVTEC · <span id="palcoTotal"></span></small></div>
+      <button class="btn ghost" id="palcoVoltar">Voltar</button>
+    </div>
+    <div class="palco-corpo">
+      <div class="palco-camisa"><img id="palcoFoto" alt="Camiseta oficial do Paulista FC com o logotipo da TVTEC"></div>
+      <div>
+        <div class="palco-stage" id="palcoStage">
           <div class="lbl" id="rLbl">Aguardando</div>
           <div class="name" id="rNome">—</div>
           <div class="hint" id="rSub"></div>
         </div>
+        <div class="palco-botoes">
+          <button class="btn" id="rSortear" disabled>Sortear ganhador</button>
+          <button class="btn ghost" id="rNovoSorteio" disabled>Novo sorteio</button>
+        </div>
+        <div id="rMsg2"></div>
+      </div>
+    </div>
+    <div class="palco-baixo">
+      <div class="palco-gan">
+        <h3>Ganhadores</h3>
+        <ol class="gan" id="rGanhadores"></ol>
+      </div>
+      <div class="det off" id="rPasso3">
         <div id="rComentario"></div>
         <div id="rSegue"></div>
         <div id="rSuplentes"></div>
@@ -192,7 +249,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
         <button class="btn ghost hidden" id="rNovo">Limpar lista e recomeçar</button>
       </div>
     </div>
-  </section>
+  </div>
 
   <section class="card">
     <h2>Sorteios realizados</h2>
@@ -1069,6 +1126,7 @@ async function rBuscar(){
     $("rInfo").innerHTML = `Cada comentário (ou resposta) nesta publicação vale, seja uma mensagem ou só a marcação de alguém com @. Quem foi apenas marcado <b>só concorre se ele mesmo comentar</b> na publicação.${soMarcados.length ? ` Nesta publicação, ${soMarcados.length.toLocaleString("pt-BR")} perfil(is) foram só marcados e ficaram de fora.` : ""} Cada perfil conta uma vez; @${esc(j.conta)} não participa.` + (avisos.length ? `<br><b>Atenção:</b> ${avisos.map(esc).join("<br>")}` : "");
     $("rBusca").value = ""; rRenderLista();
     $("rPasso2").classList.remove("off"); $("rSortear").disabled = !R.lista.length; $("rNovoSorteio").disabled = true; rMsg("rMsg2","");
+    $("palco").classList.remove("leitura"); palcoAbrir();
   }catch(e){ rMsg("rMsg1", esc(e.message || String(e))); }
   finally{ $("rBuscar").disabled = false; rAuditoria(); }
 }
@@ -1088,13 +1146,58 @@ const rSom = {
   tique(p){ this.nota(380 + p*520, 0, 0.07, "square", 0.07); },
   fim(){ [523.25, 659.25, 783.99, 1046.5].forEach((fq, i) => this.nota(fq, i*0.11, 0.35, "triangle", 0.16)); this.nota(1046.5, 0.5, 0.9, "triangle", 0.16); this.nota(1318.5, 0.5, 0.9, "sine", 0.08); }
 };
+/* ---------- tela do sorteio (palco) ---------- */
+function rRenderGanhadores(){
+  const l = (R.sorteados || []).slice().sort((a, b) => a.sorteio_numero - b.sorteio_numero);
+  $("rGanhadores").innerHTML = l.length
+    ? l.map((x, i) => `<li class="gan-item"><span class="gan-n">${i + 1}º</span><span class="gan-u"><a href="https://www.instagram.com/${esc(x.usuario)}/" target="_blank" rel="noopener">@${esc(x.usuario)}</a></span><a class="gan-v" href="?verificar=${encodeURIComponent(x.resultado_id)}" target="_blank" rel="noopener">verificar</a></li>`).join("")
+    : `<li class="gan-vazio">Os ganhadores aparecem aqui, na ordem do sorteio.</li>`;
+}
+function palcoAbrir(){
+  const p = $("palco");
+  if(!p.dataset.img){ $("palcoFoto").src = $("fotoCamisa").src; $("palcoLogo").src = $("logoImg").src; p.dataset.img = "1"; }
+  $("palcoTotal").textContent = `${R.lista.length.toLocaleString("pt-BR")} participantes`;
+  if(!R.res){
+    $("rLbl").textContent = "Tudo pronto"; $("rNome").textContent = "Clique em Sortear"; $("rSub").textContent = "";
+    $("palcoStage").classList.remove("girando", "revelado");
+    $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rSuplentes").innerHTML = ""; $("rVerif").innerHTML = "";
+  }
+  rRenderGanhadores();
+  p.classList.remove("hidden"); document.body.style.overflow = "hidden"; p.scrollTop = 0;
+}
+function palcoFechar(){ $("palco").classList.add("hidden"); document.body.style.overflow = ""; }
+function rConfete(){
+  try{
+    if(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const cv = $("palcoConfete"), c = cv.getContext("2d");
+    cv.width = innerWidth; cv.height = innerHeight;
+    const cores = ["#e2324a", "#ffffff", "#f4c542", "#4cc276", "#9a9a9a"];
+    const ps = Array.from({ length:150 }, () => ({
+      x: innerWidth/2 + (Math.random() - .5)*240, y: innerHeight*.4, vx: (Math.random() - .5)*16, vy: -Math.random()*14 - 4,
+      g: .28 + Math.random()*.15, w: 6 + Math.random()*6, h: 4 + Math.random()*6, r: Math.random()*6, vr: (Math.random() - .5)*.4,
+      cor: cores[Math.floor(Math.random()*cores.length)]
+    }));
+    const t0 = performance.now();
+    (function f(t){
+      c.clearRect(0, 0, cv.width, cv.height);
+      let vivo = false;
+      for(const q of ps){
+        q.vy += q.g; q.x += q.vx; q.y += q.vy; q.vx *= .99; q.r += q.vr;
+        if(q.y < cv.height + 20) vivo = true;
+        c.save(); c.translate(q.x, q.y); c.rotate(q.r); c.fillStyle = q.cor; c.fillRect(-q.w/2, -q.h/2, q.w, q.h); c.restore();
+      }
+      if(vivo && t - t0 < 4500) requestAnimationFrame(f); else c.clearRect(0, 0, cv.width, cv.height);
+    })(t0);
+  }catch(_){ /* sem confete: segue o sorteio */ }
+}
 function rAnimar(final, lista){
   return new Promise(ok => {
     const dur = 3500, t0 = performance.now();
     $("rLbl").textContent = "Sorteando…"; $("rSub").textContent = "";
+    $("palcoStage").classList.remove("revelado"); $("palcoStage").classList.add("girando");
     (function tick(t){
       const p = (t - t0)/dur;
-      if(p >= 1){ $("rNome").textContent = "@" + final; rSom.fim(); return ok(); }
+      if(p >= 1){ $("rNome").textContent = "@" + final; rSom.fim(); $("palcoStage").classList.remove("girando"); $("palcoStage").classList.add("revelado"); rConfete(); return ok(); }
       $("rNome").textContent = "@" + lista[Math.floor(Math.random()*lista.length)];
       rSom.tique(p);
       setTimeout(() => requestAnimationFrame(tick), 40 + p*p*260);
@@ -1113,13 +1216,15 @@ async function rSortear(novo){
   try{
     const res = await apiIG({ sortear: R.coleta.coleta_id, suplentes: 0, novo: novo ? 1 : 0, decisoes: rDecisoes() }, true);
     R.res = res;
-    $("rPasso3").classList.remove("off");
-    $("rPasso3").scrollIntoView({ behavior:"smooth", block:"center" });
+    $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rSuplentes").innerHTML = ""; $("rVerif").innerHTML = "";
+    $("rCopiar").classList.add("hidden"); $("rNovo").classList.add("hidden");
+    palcoAbrir();
     await rAnimar(res.resultado[0], res.participantes);
     const ganhador = res.resultado[0];
     R.sorteados = R.sorteados.filter(x => x.usuario !== ganhador).concat([{ usuario:ganhador, sorteio_numero:res.sorteio_numero, resultado_id:res.id }]);
     R.base = R.base.filter(u => u !== ganhador);
     rRecalcular();
+    rRenderGanhadores();
     rMostrar(res);
     rHistorico(); rAuditoria();
   }catch(e){ rMsg("rMsg2", esc(e.message || String(e))); }
@@ -1131,7 +1236,8 @@ async function rSortear(novo){
 }
 function rMostrar(res){
   $("rPasso3").classList.remove("off");
-  $("rLbl").textContent = res.sorteio_numero > 1 ? `Ganhador(a) · ${res.sorteio_numero}º sorteio` : "Ganhador(a)";
+  const pos = (R.sorteados || []).slice().sort((a, b) => a.sorteio_numero - b.sorteio_numero).findIndex(x => x.resultado_id === res.id) + 1;
+  $("rLbl").textContent = pos > 0 ? `${pos}º ganhador(a)` : (res.sorteio_numero > 1 ? `Ganhador(a) · ${res.sorteio_numero}º sorteio` : "Ganhador(a)");
   $("rNome").innerHTML = `<a href="https://www.instagram.com/${esc(res.resultado[0])}/" target="_blank" rel="noopener" style="color:inherit">@${esc(res.resultado[0])}</a>`;
   $("rSub").textContent = `Sorteado entre ${Number(res.total_participantes).toLocaleString("pt-BR")} participantes em ${new Date(res.realizado_em).toLocaleString("pt-BR")} · código ${res.id}` + (res.excluidos && res.excluidos.length ? ` · já sorteados e fora deste sorteio: ${res.excluidos.map(u => "@" + u).join(", ")}` : "") + (res.desclassificados && res.desclassificados.length ? ` · desclassificados por comentário impróprio: ${res.desclassificados.map(d => "@" + d.usuario + " (" + (d.origem === "manual" ? "manual" : "automático") + ")").join(", ")}` : "") + (res.impedidos && res.impedidos.length ? ` · impedidos de participar: ${res.impedidos.map(i => "@" + i.usuario + " (" + i.motivo + ")").join(", ")}` : "");
   $("rSuplentes").innerHTML = res.resultado.length > 1 ? `<p class="hint" style="margin-top:10px">Se o ganhador não cumprir as regras (ex.: não seguir @tvtecjundiai), assume o próximo suplente, nesta ordem:</p><ol>${res.resultado.slice(1).map(u => `<li><a href="https://www.instagram.com/${esc(u)}/" target="_blank" rel="noopener">@${esc(u)}</a></li>`).join("")}</ol>` : "";
@@ -1224,6 +1330,7 @@ function rReset(semRolar){
   $("rNome").textContent = "—"; $("rLbl").textContent = "Aguardando"; $("rSub").textContent = "";
   $("rSuplentes").innerHTML = ""; $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rVerif").innerHTML = "";
   $("rCopiar").classList.add("hidden"); $("rNovo").classList.add("hidden");
+  palcoFechar(); $("palco").classList.remove("leitura"); $("palcoStage").classList.remove("girando", "revelado"); rRenderGanhadores();
   try{ history.replaceState(null, "", location.pathname); }catch(e){}
   if(!semRolar) window.scrollTo({ top:0, behavior:"smooth" });
 }
@@ -1357,6 +1464,9 @@ $("rCopiar").onclick = async () => {
 $("rNovo").onclick = () => rLimpar(true);
 $("rLimpar").onclick = () => rLimpar(false);
 $("rLimpar2").onclick = () => rLimpar(false);
+$("rAbrirPalco").onclick = palcoAbrir;
+$("palcoVoltar").onclick = palcoFechar;
+document.addEventListener("keydown", e => { if(e.key === "Escape" && !$("palco").classList.contains("hidden")) palcoFechar(); });
 $("aVerificar").onclick = aVerificar;
 $("aBaixar").onclick = aBaixar;
 (async () => {
@@ -1368,7 +1478,7 @@ $("aBaixar").onclick = aBaixar;
       $("rLink").value = res.permalink; $("rTotal").textContent = `${Number(res.total_participantes).toLocaleString("pt-BR")} perfis`;
       $("rSinalBox").classList.add("hidden"); R.lista = res.participantes; rRenderLista(); $("rPasso2").classList.remove("off"); $("rSortear").disabled = true;
       $("rInfo").textContent = "Participantes registrados deste sorteio (somente leitura).";
-      rMostrar(res); $("rPasso3").scrollIntoView({ block:"center" });
+      rMostrar(res); $("palco").classList.add("leitura"); palcoAbrir();
       if(res.arquivado_em) rMsg("rMsg1", `Este sorteio foi arquivado (limpo da lista) em ${new Date(res.arquivado_em).toLocaleString("pt-BR")}. Motivo: ${esc(res.arquivado_motivo || "-")}.`);
     }catch(e){ rMsg("rMsg1", "Sorteio não encontrado: " + esc(e.message||e)); }
   }
