@@ -1123,8 +1123,8 @@ async function rBuscar(){
     if(j.sorteios_anteriores) avisos.push(`Esta publicação já teve ${j.sorteios_anteriores} sorteio(s) registrado(s). Um novo sorteio também ficará público.`);
     if(foraAqui.length) avisos.push(`Já sorteados nesta publicação e fora do novo sorteio: ${foraAqui.map(x => "@" + x.usuario + " (" + x.sorteio_numero + "º sorteio)").join(", ")}.`);
     const nAuto = R.sinalizados.filter(x => x.nivel === "auto").length, nRev = R.sinalizados.filter(x => x.nivel !== "auto").length;
-    if(nAuto) avisos.push(nAuto + " perfil(is) desclassificado(s) automaticamente por comentário impróprio (veja “Comentários impróprios” abaixo).");
-    if(nRev) avisos.push(nRev + " perfil(is) com comentário para revisar (veja “Comentários impróprios” abaixo).");
+    if(nAuto) avisos.push(nAuto + " perfil(is) desclassificado(s) automaticamente por comentário impróprio (veja “Comentários impróprios” no Modo avançado).");
+    if(nRev) avisos.push(nRev + " perfil(is) com comentário para revisar (veja “Comentários impróprios” no Modo avançado).");
     if(R.impedidos.length) avisos.push(R.impedidos.length + " perfil(is) da lista de impedidos (Modo avançado) comentou(aram) e ficou(aram) de fora.");
     if(!R.lista.length && todosPerfis.length) avisos.push("Todos os participantes desta publicação já foram sorteados, desclassificados ou impedidos de participar.");
     $("rInfo").innerHTML = `Cada comentário (ou resposta) nesta publicação vale, seja uma mensagem ou só a marcação de alguém com @. Quem foi apenas marcado <b>só concorre se ele mesmo comentar</b> na publicação.${soMarcados.length ? ` Nesta publicação, ${soMarcados.length.toLocaleString("pt-BR")} perfil(is) foram só marcados e ficaram de fora.` : ""} Cada perfil conta uma vez; @${esc(j.conta)} não participa.` + (avisos.length ? `<br><b>Atenção:</b> ${avisos.map(esc).join("<br>")}` : "");
@@ -1213,7 +1213,8 @@ async function rSortear(novo){
   const n = R.lista.length.toLocaleString("pt-BR");
   const fora = R.sorteados.length ? ` Quem já foi sorteado nesta publicação (${R.sorteados.map(x => "@" + x.usuario).join(", ")}) fica de fora.` : "";
   const nDesc = rDesclassificados().size;
-  const desc = nDesc ? ` ${nDesc} perfil(is) desclassificado(s) por comentário impróprio fica(m) de fora.` : "";
+  const nRevPend = (R.sinalizados || []).filter(x => x.nivel !== "auto" && !rDesclassificados().has(x.usuario)).length;
+  const desc = (nDesc ? ` ${nDesc} perfil(is) desclassificado(s) por comentário impróprio fica(m) de fora.` : "") + (nRevPend ? ` ATENÇÃO: ${nRevPend} perfil(is) com comentário para revisar ainda concorre(m); confira em Modo avançado > Comentários impróprios antes de sortear.` : "");
   if(!confirm(`${novo ? "Fazer um NOVO sorteio" : "Sortear"} entre ${n} participantes?${fora}${desc} O resultado fica registrado e público.`)) return;
   $("rSortear").disabled = true; $("rNovoSorteio").disabled = true; $("rBuscar").disabled = true;
   rSom.iniciar();
