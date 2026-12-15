@@ -170,19 +170,8 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
         <p class="hint" id="rInfo">Somente quem comentou nesta publicação. Cada perfil conta uma vez; o perfil da emissora não participa.</p>
         <input id="rBusca" type="text" placeholder="Conferir um @ na lista">
         <div class="chips" id="rLista"></div>
-        <div id="rSinalBox">
-          <h3 style="margin:16px 0 4px">Comentários impróprios</h3>
-          <p class="hint">Perfis com palavrão ou ofensa clara saem do sorteio automaticamente. Possíveis acusações e gírias ambíguas aparecem como “para revisar”. Você pode reinstalar, desclassificar ou desclassificar qualquer outro perfil, e cada decisão fica registrada no sorteio e na auditoria.</p>
-          <div id="rSinalLista"></div>
-          <div class="linha2">
-            <div><label for="rManualU">Desclassificar outro perfil</label><input id="rManualU" type="text" placeholder="@perfil"></div>
-            <div><label for="rManualM">Motivo (obrigatório)</label><input id="rManualM" type="text" placeholder="ex.: comentário difamatório"></div>
-            <button class="btn ghost" id="rManualBtn">Desclassificar</button>
-          </div>
-        </div>
         <button class="btn" id="rSortear" disabled>Sortear ganhador</button>
         <button class="btn ghost" id="rNovoSorteio" disabled>Novo sorteio</button>
-        <button class="btn ghost" id="rLimpar2">Limpar lista</button>
         <div id="rMsg2"></div>
       </div>
     </div>
@@ -223,7 +212,20 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
   </section>
 
   <details class="avancado">
-  <summary>Modo avançado (perfis impedidos, importação manual, semente pública, auditoria detalhada)</summary>
+  <summary>Modo avançado (comentários impróprios, perfis impedidos, importação manual, semente pública, auditoria detalhada)</summary>
+  <section class="card" id="improprioCard">
+    <div id="rSinalBox">
+      <h3 style="margin:16px 0 4px">Comentários impróprios</h3>
+      <p class="hint">Perfis com palavrão ou ofensa clara saem do sorteio automaticamente. Possíveis acusações e gírias ambíguas aparecem como “para revisar”. Você pode reinstalar, desclassificar ou desclassificar qualquer outro perfil, e cada decisão fica registrada no sorteio e na auditoria.</p>
+      <div id="rSinalLista"></div>
+      <div class="linha2">
+        <div><label for="rManualU">Desclassificar outro perfil</label><input id="rManualU" type="text" placeholder="@perfil"></div>
+        <div><label for="rManualM">Motivo (obrigatório)</label><input id="rManualM" type="text" placeholder="ex.: comentário difamatório"></div>
+        <button class="btn ghost" id="rManualBtn">Desclassificar</button>
+      </div>
+    </div>
+    <button class="btn ghost" id="rLimpar2">Limpar lista</button>
+  </section>
   <section class="card" id="impedidosCard">
     <h2>Funcionários impedidos de participar</h2>
     <p class="sub">Perfis de funcionários da emissora, que não podem participar do sorteio. A lista fica guardada no servidor e só aparece aqui, com a senha do operador. Quando alguém da lista comentar, o resultado do sorteio registra publicamente o @ e o <b>motivo escrito abaixo</b>, para a verificação ser possível. Por isso o motivo padrão é neutro e não diz que a pessoa é funcionária.</p>
@@ -1070,14 +1072,31 @@ async function rBuscar(){
   }catch(e){ rMsg("rMsg1", esc(e.message || String(e))); }
   finally{ $("rBuscar").disabled = false; rAuditoria(); }
 }
+// Efeito sonoro do sorteio (gerado no próprio navegador, sem arquivos): tique durante a roleta e fanfarra no resultado
+const rSom = {
+  ctx: null,
+  iniciar(){ try{ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; if(!this.ctx) this.ctx = new AC(); if(this.ctx.state === "suspended") this.ctx.resume(); }catch(_){ this.ctx = null; } },
+  nota(freq, ini, dur, tipo, vol){
+    try{
+      const c = this.ctx; if(!c) return;
+      const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + ini;
+      o.type = tipo; o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+    }catch(_){ /* sem som: segue o sorteio */ }
+  },
+  tique(p){ this.nota(380 + p*520, 0, 0.07, "square", 0.07); },
+  fim(){ [523.25, 659.25, 783.99, 1046.5].forEach((fq, i) => this.nota(fq, i*0.11, 0.35, "triangle", 0.16)); this.nota(1046.5, 0.5, 0.9, "triangle", 0.16); this.nota(1318.5, 0.5, 0.9, "sine", 0.08); }
+};
 function rAnimar(final, lista){
   return new Promise(ok => {
     const dur = 3500, t0 = performance.now();
     $("rLbl").textContent = "Sorteando…"; $("rSub").textContent = "";
     (function tick(t){
       const p = (t - t0)/dur;
-      if(p >= 1){ $("rNome").textContent = "@" + final; return ok(); }
+      if(p >= 1){ $("rNome").textContent = "@" + final; rSom.fim(); return ok(); }
       $("rNome").textContent = "@" + lista[Math.floor(Math.random()*lista.length)];
+      rSom.tique(p);
       setTimeout(() => requestAnimationFrame(tick), 40 + p*p*260);
     })(t0);
   });
@@ -1090,6 +1109,7 @@ async function rSortear(novo){
   const desc = nDesc ? ` ${nDesc} perfil(is) desclassificado(s) por comentário impróprio fica(m) de fora.` : "";
   if(!confirm(`${novo ? "Fazer um NOVO sorteio" : "Sortear"} entre ${n} participantes?${fora}${desc} O resultado fica registrado e público.`)) return;
   $("rSortear").disabled = true; $("rNovoSorteio").disabled = true; $("rBuscar").disabled = true;
+  rSom.iniciar();
   try{
     const res = await apiIG({ sortear: R.coleta.coleta_id, suplentes: 0, novo: novo ? 1 : 0, decisoes: rDecisoes() }, true);
     R.res = res;
