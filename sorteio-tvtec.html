@@ -170,11 +170,6 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
       <span class="kicker">Sorteio · 30 anos TVTEC</span>
       <h2>Concorra à camiseta oficial do Paulista FC, em homenagem aos 30 anos da TVTEC</h2>
       <p>Edição comemorativa “30 anos — conectando educação, comunicação e futuro”.</p>
-      <ol>
-        <li>Siga <b>@tvtecjundiai</b> no Instagram</li>
-        <li>Comente na publicação oficial do sorteio</li>
-        <li>Pronto: 1 chance por pessoa, sem limite de participantes</li>
-      </ol>
     </div>
   </section>
 
@@ -183,16 +178,9 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
     <div class="passo">
       <span class="num">1</span>
       <div class="pc">
-        <h2>Cole o link e os comentários da publicação</h2>
+        <h2>Cole o link da publicação</h2>
         <label for="rLink">Link da publicação</label>
         <input id="rLink" type="text" placeholder="https://www.instagram.com/reel/XXXXXXXXX/?utm_source=ig_web_copy_link">
-        <label for="rTexto">Comentários copiados do Instagram</label>
-        <ol class="hint" style="margin:2px 0 6px;padding-left:18px">
-          <li>No computador, abra o link da publicação no Instagram (logado na conta da emissora).</li>
-          <li>Clique no <b>⊕</b> “carregar mais comentários” até acabar, e em “Ver respostas”, se houver.</li>
-          <li>Clique na lista de comentários, aperte <b>Ctrl+A</b> e <b>Ctrl+C</b>, e cole aqui com <b>Ctrl+V</b>.</li>
-        </ol>
-        <textarea id="rTexto" placeholder="Cole aqui o texto copiado da publicação"></textarea>
         <div class="linha2">
           <div><label for="rPin">Senha do operador</label><input id="rPin" type="password" autocomplete="off"></div>
           <button class="btn" id="rBuscar">Identificar participantes</button>
@@ -204,8 +192,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
     <div class="passo off" id="rPasso2">
       <span class="num">2</span>
       <div class="pc">
-        <h2>Participantes: <span id="rTotal">—</span></h2>
-        <p class="hint" id="rInfo">Somente quem comentou nesta publicação. Cada perfil conta uma vez; o perfil da emissora não participa.</p>
+        <h2>Participantes<span id="rTotal" class="hidden"></span></h2>
         <input id="rBusca" type="text" placeholder="Conferir um @ na lista">
         <div class="chips" id="rLista"></div>
         <button class="btn" id="rAbrirPalco">Abrir tela do sorteio</button>
@@ -217,7 +204,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
     <canvas id="palcoConfete"></canvas>
     <div class="palco-top">
       <img id="palcoLogo" alt="TVTEC">
-      <div class="palco-tit">Sorteio da camiseta comemorativa<small>Paulista FC homenageia os 30 anos da TVTEC · <span id="palcoTotal"></span></small></div>
+      <div class="palco-tit">Sorteio da camiseta comemorativa<small>Paulista FC homenageia os 30 anos da TVTEC</small></div>
       <button class="btn ghost" id="palcoVoltar">Voltar</button>
     </div>
     <div class="palco-corpo">
@@ -245,7 +232,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
   <section class="card">
     <h2>Sorteios realizados</h2>
     <p class="sub">Cada sorteio fica registrado publicamente, com link de verificação. Ao limpar a lista, os sorteios saem desta tabela e quem já ganhou volta a poder concorrer, mas nada é apagado: os registros continuam guardados e a limpeza fica gravada na auditoria.</p>
-    <div class="tablewrap"><table><thead><tr><th>Data</th><th>Publicação</th><th>Participantes</th><th>Ganhador</th><th></th></tr></thead><tbody id="rHist"><tr><td colspan="5">Carregando…</td></tr></tbody></table></div>
+    <div class="tablewrap"><table><thead><tr><th>Data</th><th>Publicação</th><th>Ganhador</th><th></th></tr></thead><tbody id="rHist"><tr><td colspan="4">Carregando…</td></tr></tbody></table></div>
     <button class="btn ghost" id="hLimpar">Limpar sorteios realizados</button>
     <div id="hMsg"></div>
   </section>
@@ -264,6 +251,8 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
   <section class="card" id="detalhesCard">
     <h2>Detalhes do último sorteio</h2>
     <p class="sub">Comentário do ganhador, conferência de seguidor, verificação pública, quem ficou de fora e o link do resultado. Esses dados não aparecem na tela do sorteio.</p>
+    <div id="rLeitura"></div>
+    <p class="hint" id="rInfo">Somente quem comentou nesta publicação. Cada perfil conta uma vez; o perfil da emissora não participa.</p>
     <div class="hint" id="rSub"></div>
     <div class="det off" id="rPasso3">
       <div id="rComentario"></div>
@@ -273,6 +262,17 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
       <button class="btn ghost hidden" id="rCopiar">Copiar link de verificação</button>
       <button class="btn ghost hidden" id="rNovo">Limpar lista e recomeçar</button>
     </div>
+  </section>
+  <section class="card" id="colarCard">
+    <h2>Colar comentários manualmente</h2>
+    <p class="sub">Alternativa para quando a leitura automática não estiver disponível. Cole o texto copiado da publicação e clique em “Identificar participantes”.</p>
+    <label for="rTexto">Comentários copiados do Instagram</label>
+    <ol class="hint" style="margin:2px 0 6px;padding-left:18px">
+      <li>No computador, abra o link da publicação no Instagram (logado na conta da emissora).</li>
+      <li>Clique no <b>⊕</b> “carregar mais comentários” até acabar, e em “Ver respostas”, se houver.</li>
+      <li>Clique na lista de comentários, aperte <b>Ctrl+A</b> e <b>Ctrl+C</b>, e cole aqui com <b>Ctrl+V</b>.</li>
+    </ol>
+    <textarea id="rTexto" placeholder="Cole aqui o texto copiado da publicação"></textarea>
   </section>
   <section class="card" id="improprioCard">
     <div id="rSinalBox">
@@ -1114,7 +1114,7 @@ async function rBuscar(){
     for(const c of j.comentarios) for(const mm of String(c.text || "").toLowerCase().matchAll(/@([a-z0-9._]+)/g)) marcadosSet.add(mm[1].replace(/[.]+$/, ""));
     const soMarcados = [...marcadosSet].filter(u => u && !autoresSet.has(u) && u !== String(j.conta).toLowerCase());
     const proprios = j.comentarios.filter(c => String(c.username||"").toLowerCase() === String(j.conta).toLowerCase()).length;
-    rMsg("rMsg1", j.fonte === "colagem"
+    rMsg("rMsg1", ""); rMsg("rLeitura", j.fonte === "colagem"
       ? `${f(j.total)} comentários identificados no texto colado e registrados em ${new Date(j.coletado_em).toLocaleString("pt-BR")}.`
       : `Publicação encontrada na conta @${esc(j.conta)}. Coleta feita em ${new Date(j.coletado_em).toLocaleString("pt-BR")}${j.duracao_ms != null ? ` (leitura em ${(j.duracao_ms/1000).toFixed(1)} s)` : ""}.<br><b>${f(j.total)} comentários lidos</b>${j.media.comments_count != null ? ` (o Instagram informa ${f(j.media.comments_count)})` : ""}, contando respostas.<br>${proprios ? `${f(proprios)} são da própria @${esc(j.conta)} e não participam.<br>` : ""}<b>${f(R.lista.length)} perfis diferentes</b> comentaram: cada um tem 1 chance, mesmo com vários comentários.`, "ok");
     $("rTotal").textContent = `${f(R.lista.length)} perfis`;
@@ -1160,7 +1160,6 @@ function rRenderGanhadores(){
 function palcoAbrir(){
   const p = $("palco");
   if(!p.dataset.img){ $("palcoFoto").src = $("fotoCamisa").src; $("palcoLogo").src = $("logoImg").src; p.dataset.img = "1"; }
-  $("palcoTotal").textContent = `${R.lista.length.toLocaleString("pt-BR")} participantes`;
   if(!R.res){
     $("rLbl").textContent = "Tudo pronto"; $("rNome").textContent = "Clique em Sortear"; $("rSub").textContent = "";
     $("palcoStage").classList.remove("girando", "revelado");
@@ -1215,7 +1214,7 @@ async function rSortear(novo){
   const nDesc = rDesclassificados().size;
   const nRevPend = (R.sinalizados || []).filter(x => x.nivel !== "auto" && !rDesclassificados().has(x.usuario)).length;
   const desc = (nDesc ? ` ${nDesc} perfil(is) desclassificado(s) por comentário impróprio fica(m) de fora.` : "") + (nRevPend ? ` ATENÇÃO: ${nRevPend} perfil(is) com comentário para revisar ainda concorre(m); confira em Modo avançado > Comentários impróprios antes de sortear.` : "");
-  if(!confirm(`${novo ? "Fazer um NOVO sorteio" : "Sortear"} entre ${n} participantes?${fora}${desc} O resultado fica registrado e público.`)) return;
+  if(!confirm(`${novo ? "Fazer um NOVO sorteio" : "Sortear"} entre os participantes elegíveis?${fora}${desc} O resultado fica registrado e público.`)) return;
   $("rSortear").disabled = true; $("rNovoSorteio").disabled = true; $("rBuscar").disabled = true;
   rSom.iniciar();
   try{
@@ -1321,15 +1320,15 @@ async function rVerificar(id){
 async function rHistorico(){
   try{
     const h = await apiIG({ historico:1 });
-    $("rHist").innerHTML = h.length ? h.map(x => `<tr><td>${new Date(x.realizado_em).toLocaleString("pt-BR")}</td><td><a href="${esc(x.permalink)}" target="_blank" rel="noopener">ver post</a>${x.sorteio_numero>1?` <span class="tag pend">${x.sorteio_numero}º sorteio</span>`:""}</td><td>${Number(x.total_participantes).toLocaleString("pt-BR")}</td><td><b>@${esc(x.resultado[0])}</b></td><td><a href="?verificar=${x.id}">verificar</a></td></tr>`).join("") : `<tr><td colspan="5">Nenhum sorteio realizado ainda.</td></tr>`;
-  }catch(e){ $("rHist").innerHTML = `<tr><td colspan="5">Não foi possível carregar o histórico.</td></tr>`; }
+    $("rHist").innerHTML = h.length ? h.map(x => `<tr><td>${new Date(x.realizado_em).toLocaleString("pt-BR")}</td><td><a href="${esc(x.permalink)}" target="_blank" rel="noopener">ver post</a>${x.sorteio_numero>1?` <span class="tag pend">${x.sorteio_numero}º sorteio</span>`:""}</td><td><b>@${esc(x.resultado[0])}</b></td><td><a href="?verificar=${x.id}">verificar</a></td></tr>`).join("") : `<tr><td colspan="4">Nenhum sorteio realizado ainda.</td></tr>`;
+  }catch(e){ $("rHist").innerHTML = `<tr><td colspan="4">Não foi possível carregar o histórico.</td></tr>`; }
 }
 /* ---------- limpar lista ---------- */
 function rReset(semRolar){
   R.coleta = null; R.res = null; R.lista = [];
   R.base = []; R.sinalizados = []; R.reinst = new Set(); R.manuais = new Map(); $("rSinalLista").innerHTML = ""; $("rManualU").value = ""; $("rManualM").value = "";
   $("rLink").value = ""; $("rTexto").value = ""; $("rBusca").value = ""; $("rLista").innerHTML = "";
-  rMsg("rMsg1",""); rMsg("rMsg2","");
+  rMsg("rMsg1",""); rMsg("rMsg2",""); rMsg("rLeitura",""); $("rInfo").innerHTML = "";
   $("rPasso2").classList.add("off"); $("rPasso3").classList.add("off");
   $("rTotal").textContent = "—"; $("rSortear").disabled = true; $("rNovoSorteio").disabled = true; R.sorteados = [];
   $("rNome").textContent = "—"; $("rLbl").textContent = "Aguardando"; $("rSub").textContent = "";
