@@ -134,6 +134,11 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
 .gan-u a{text-decoration:none}
 .gan-v{font-size:13px;color:var(--muted)}
 .gan-vazio{color:var(--muted);padding:14px;border:1px dashed rgba(255,255,255,.18);border-radius:12px;text-align:center}
+.palco-perfis-tit{margin-top:20px;font-size:13px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}
+.perf{display:flex;flex-wrap:wrap;gap:6px;max-height:170px;overflow:auto;position:relative;margin-top:8px;padding:2px}
+.perf span{border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:3px 10px;font-size:13px;background:rgba(255,255,255,.05)}
+.perf span.ativo{background:var(--red);border-color:var(--red);color:#fff}
+.perf span.ganhou{background:#fff;border-color:#fff;color:#111;font-weight:800}
 .det{margin-top:18px}
 .det.off{display:none}
 .palco.leitura .palco-gan{display:none}
@@ -233,6 +238,8 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
           <button class="btn ghost" id="rNovoSorteio" disabled>Novo sorteio</button>
         </div>
         <div id="rMsg2"></div>
+        <div class="palco-perfis-tit">Perfis participantes <span id="palcoQtd"></span></div>
+        <div class="perf" id="palcoPerfis"></div>
       </div>
     </div>
     <div class="palco-baixo">
@@ -1153,6 +1160,22 @@ function rRenderGanhadores(){
     ? l.map((x, i) => `<li class="gan-item"><span class="gan-n">${i + 1}º</span><span class="gan-u"><a href="https://www.instagram.com/${esc(x.usuario)}/" target="_blank" rel="noopener">@${esc(x.usuario)}</a></span><a class="gan-v" href="?verificar=${encodeURIComponent(x.resultado_id)}" target="_blank" rel="noopener">verificar</a></li>`).join("")
     : `<li class="gan-vazio">Os ganhadores aparecem aqui, na ordem do sorteio.</li>`;
 }
+// Lista dos perfis participantes sempre visível na tela do sorteio; o perfil que passa na roleta fica destacado
+let palcoMapa = new Map(), palcoAtivo = null;
+function palcoRenderPerfis(){
+  const box = $("palcoPerfis"); palcoMapa = new Map(); palcoAtivo = null; box.innerHTML = "";
+  const fr = document.createDocumentFragment();
+  for(const u of R.lista){ const s = document.createElement("span"); s.textContent = "@" + u; palcoMapa.set(u, s); fr.appendChild(s); }
+  box.appendChild(fr); box.scrollTop = 0;
+  $("palcoQtd").textContent = `(${R.lista.length.toLocaleString("pt-BR")})`;
+}
+function palcoDestacar(u, ganhou){
+  const el = palcoMapa.get(u);
+  if(palcoAtivo && palcoAtivo !== el) palcoAtivo.classList.remove("ativo");
+  if(!el) return;
+  el.classList.add(ganhou ? "ganhou" : "ativo"); palcoAtivo = el;
+  const b = $("palcoPerfis"); b.scrollTop = el.offsetTop - b.clientHeight / 2;
+}
 function palcoAbrir(){
   const p = $("palco");
   if(!p.dataset.img){ $("palcoFoto").src = $("fotoCamisa").src; $("palcoLogo").src = $("logoImg").src; p.dataset.img = "1"; }
@@ -1162,7 +1185,7 @@ function palcoAbrir(){
     $("palcoStage").classList.remove("girando", "revelado");
     $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rSuplentes").innerHTML = ""; $("rVerif").innerHTML = "";
   }
-  rRenderGanhadores();
+  rRenderGanhadores(); palcoRenderPerfis();
   p.classList.remove("hidden"); document.body.style.overflow = "hidden"; p.scrollTop = 0;
 }
 function palcoFechar(){ $("palco").classList.add("hidden"); document.body.style.overflow = ""; }
@@ -1197,8 +1220,9 @@ function rAnimar(final, lista){
     $("palcoStage").classList.remove("revelado"); $("palcoStage").classList.add("girando");
     (function tick(t){
       const p = (t - t0)/dur;
-      if(p >= 1){ $("rNome").textContent = "@" + final; rSom.fim(); $("palcoStage").classList.remove("girando"); $("palcoStage").classList.add("revelado"); rConfete(); return ok(); }
-      $("rNome").textContent = "@" + lista[Math.floor(Math.random()*lista.length)];
+      if(p >= 1){ $("rNome").textContent = "@" + final; palcoDestacar(final, true); rSom.fim(); $("palcoStage").classList.remove("girando"); $("palcoStage").classList.add("revelado"); rConfete(); return ok(); }
+      const atual = lista[Math.floor(Math.random()*lista.length)];
+      $("rNome").textContent = "@" + atual; palcoDestacar(atual, false);
       rSom.tique(p);
       setTimeout(() => requestAnimationFrame(tick), 40 + p*p*260);
     })(t0);
@@ -1224,7 +1248,7 @@ async function rSortear(novo){
     R.sorteados = R.sorteados.filter(x => x.usuario !== ganhador).concat([{ usuario:ganhador, sorteio_numero:res.sorteio_numero, resultado_id:res.id }]);
     R.base = R.base.filter(u => u !== ganhador);
     rRecalcular();
-    rRenderGanhadores();
+    rRenderGanhadores(); $("palcoStage").dataset.ganhou = ganhador;
     rMostrar(res);
     rHistorico(); rAuditoria();
   }catch(e){ rMsg("rMsg2", esc(e.message || String(e))); }
