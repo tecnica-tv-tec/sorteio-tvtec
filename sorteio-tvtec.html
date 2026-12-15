@@ -104,7 +104,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
 /* ---- tela do sorteio (palco): sempre escura, como um programa de TV ---- */
 .palco{--card:#1b1b1b;--ink:#f1f1f1;--muted:#b4b4b4;--line:#34343a;--bg:#0e0e10;--soft:#2a1619;--red:#e2324a;--ok:#4cc276;--bad:#ff6b5e;--warn:#e0a83a;
-  position:fixed;inset:0;z-index:50;overflow-y:auto;overflow-x:hidden;color:var(--ink);background:radial-gradient(1200px 700px at 50% -10%,#5a0f1c 0%,#1a0a0e 45%,#0a0a0b 100%)}
+  position:relative;overflow:hidden;border-radius:16px;margin:18px 0;border:1px solid rgba(255,255,255,.1);color:var(--ink);background:radial-gradient(1200px 700px at 50% -10%,#5a0f1c 0%,#1a0a0e 45%,#0a0a0b 100%)}
 .palco a{color:inherit}
 .palco-top{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid rgba(255,255,255,.08)}
 .palco-top img{height:42px;width:auto;display:block}
@@ -173,6 +173,35 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
     </div>
   </section>
 
+  <div class="palco hidden" id="palco" role="dialog" aria-modal="true" aria-label="Tela do sorteio">
+    <canvas id="palcoConfete"></canvas>
+    <div class="palco-top">
+      <img id="palcoLogo" alt="TVTEC">
+      <div class="palco-tit">Sorteio da camiseta comemorativa<small>Paulista FC homenageia os 30 anos da TVTEC</small></div>
+      <button class="btn ghost" id="palcoVoltar">Fechar</button>
+    </div>
+    <div class="palco-corpo">
+      <div class="palco-camisa"><img id="palcoFoto" alt="Camiseta oficial do Paulista FC com o logotipo da TVTEC"></div>
+      <div>
+        <div class="palco-stage" id="palcoStage">
+          <div class="lbl" id="rLbl">Aguardando</div>
+          <div class="name" id="rNome">—</div>
+        </div>
+        <div class="palco-botoes">
+          <button class="btn" id="rSortear" disabled>Sortear ganhador</button>
+          <button class="btn ghost" id="rNovoSorteio" disabled>Novo sorteio</button>
+        </div>
+        <div id="rMsg2"></div>
+      </div>
+    </div>
+    <div class="palco-baixo">
+      <div class="palco-gan">
+        <h3>Ganhadores</h3>
+        <ol class="gan" id="rGanhadores"></ol>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== SORTEIO SIMPLES ===== -->
   <section class="card" id="simples">
     <div class="passo">
@@ -199,35 +228,6 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
       </div>
     </div>
   </section>
-
-  <div class="palco hidden" id="palco" role="dialog" aria-modal="true" aria-label="Tela do sorteio">
-    <canvas id="palcoConfete"></canvas>
-    <div class="palco-top">
-      <img id="palcoLogo" alt="TVTEC">
-      <div class="palco-tit">Sorteio da camiseta comemorativa<small>Paulista FC homenageia os 30 anos da TVTEC</small></div>
-      <button class="btn ghost" id="palcoVoltar">Voltar</button>
-    </div>
-    <div class="palco-corpo">
-      <div class="palco-camisa"><img id="palcoFoto" alt="Camiseta oficial do Paulista FC com o logotipo da TVTEC"></div>
-      <div>
-        <div class="palco-stage" id="palcoStage">
-          <div class="lbl" id="rLbl">Aguardando</div>
-          <div class="name" id="rNome">—</div>
-        </div>
-        <div class="palco-botoes">
-          <button class="btn" id="rSortear" disabled>Sortear ganhador</button>
-          <button class="btn ghost" id="rNovoSorteio" disabled>Novo sorteio</button>
-        </div>
-        <div id="rMsg2"></div>
-      </div>
-    </div>
-    <div class="palco-baixo">
-      <div class="palco-gan">
-        <h3>Ganhadores</h3>
-        <ol class="gan" id="rGanhadores"></ol>
-      </div>
-    </div>
-  </div>
 
   <section class="card">
     <h2>Sorteios realizados</h2>
@@ -1166,9 +1166,9 @@ function palcoAbrir(){
     $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rSuplentes").innerHTML = ""; $("rVerif").innerHTML = "";
   }
   rRenderGanhadores();
-  p.classList.remove("hidden"); document.body.style.overflow = "hidden"; p.scrollTop = 0;
+  p.classList.remove("hidden"); p.scrollIntoView({ behavior:"smooth", block:"start" });
 }
-function palcoFechar(){ $("palco").classList.add("hidden"); document.body.style.overflow = ""; }
+function palcoFechar(){ $("palco").classList.add("hidden"); }
 function rConfete(){
   try{
     if(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
