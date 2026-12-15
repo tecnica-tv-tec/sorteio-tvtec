@@ -226,7 +226,6 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
         <div class="palco-stage" id="palcoStage">
           <div class="lbl" id="rLbl">Aguardando</div>
           <div class="name" id="rNome">—</div>
-          <div class="hint" id="rSub"></div>
         </div>
         <div class="palco-botoes">
           <button class="btn" id="rSortear" disabled>Sortear ganhador</button>
@@ -239,14 +238,6 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
       <div class="palco-gan">
         <h3>Ganhadores</h3>
         <ol class="gan" id="rGanhadores"></ol>
-      </div>
-      <div class="det off" id="rPasso3">
-        <div id="rComentario"></div>
-        <div id="rSegue"></div>
-        <div id="rSuplentes"></div>
-        <div id="rVerif"></div>
-        <button class="btn ghost hidden" id="rCopiar">Copiar link de verificação</button>
-        <button class="btn ghost hidden" id="rNovo">Limpar lista e recomeçar</button>
       </div>
     </div>
   </div>
@@ -269,7 +260,20 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
   </section>
 
   <details class="avancado">
-  <summary>Modo avançado (comentários impróprios, perfis impedidos, importação manual, semente pública, auditoria detalhada)</summary>
+  <summary>Modo avançado (detalhes do sorteio, comentários impróprios, perfis impedidos, importação manual, semente pública, auditoria detalhada)</summary>
+  <section class="card" id="detalhesCard">
+    <h2>Detalhes do último sorteio</h2>
+    <p class="sub">Comentário do ganhador, conferência de seguidor, verificação pública, quem ficou de fora e o link do resultado. Esses dados não aparecem na tela do sorteio.</p>
+    <div class="hint" id="rSub"></div>
+    <div class="det off" id="rPasso3">
+      <div id="rComentario"></div>
+      <div id="rSegue"></div>
+      <div id="rSuplentes"></div>
+      <div id="rVerif"></div>
+      <button class="btn ghost hidden" id="rCopiar">Copiar link de verificação</button>
+      <button class="btn ghost hidden" id="rNovo">Limpar lista e recomeçar</button>
+    </div>
+  </section>
   <section class="card" id="improprioCard">
     <div id="rSinalBox">
       <h3 style="margin:16px 0 4px">Comentários impróprios</h3>
@@ -1478,7 +1482,7 @@ $("aBaixar").onclick = aBaixar;
       $("rLink").value = res.permalink; $("rTotal").textContent = `${Number(res.total_participantes).toLocaleString("pt-BR")} perfis`;
       $("rSinalBox").classList.add("hidden"); R.lista = res.participantes; rRenderLista(); $("rPasso2").classList.remove("off"); $("rSortear").disabled = true;
       $("rInfo").textContent = "Participantes registrados deste sorteio (somente leitura).";
-      rMostrar(res); $("palco").classList.add("leitura"); palcoAbrir();
+      rMostrar(res); document.querySelector("details.avancado").open = true; $("detalhesCard").scrollIntoView({ block:"start" });
       if(res.arquivado_em) rMsg("rMsg1", `Este sorteio foi arquivado (limpo da lista) em ${new Date(res.arquivado_em).toLocaleString("pt-BR")}. Motivo: ${esc(res.arquivado_motivo || "-")}.`);
     }catch(e){ rMsg("rMsg1", "Sorteio não encontrado: " + esc(e.message||e)); }
   }
