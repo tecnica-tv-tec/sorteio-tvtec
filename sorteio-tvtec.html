@@ -1216,12 +1216,6 @@ function rAnimar(final, lista){
 }
 async function rSortear(novo){
   if(!R.coleta) return;
-  const n = R.lista.length.toLocaleString("pt-BR");
-  const fora = R.sorteados.length ? ` Quem já foi sorteado nesta publicação (${R.sorteados.map(x => "@" + x.usuario).join(", ")}) fica de fora.` : "";
-  const nDesc = rDesclassificados().size;
-  const nRevPend = (R.sinalizados || []).filter(x => x.nivel !== "auto" && !rDesclassificados().has(x.usuario)).length;
-  const desc = (nDesc ? ` ${nDesc} perfil(is) desclassificado(s) por comentário impróprio fica(m) de fora.` : "") + (nRevPend ? ` ATENÇÃO: ${nRevPend} perfil(is) com comentário para revisar ainda concorre(m); confira em Modo avançado > Comentários impróprios antes de sortear.` : "");
-  if(!confirm(`${novo ? "Fazer um NOVO sorteio" : "Sortear"} entre os participantes elegíveis?${fora}${desc} O resultado fica registrado e público.`)) return;
   $("rSortear").disabled = true; $("rNovoSorteio").disabled = true; $("rBuscar").disabled = true;
   rSom.iniciar();
   try{
