@@ -117,7 +117,9 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
 .palco-camisa img{position:relative;z-index:1;width:100%;max-height:480px;object-fit:cover;object-position:center 45%;border-radius:16px;border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 60px rgba(0,0,0,.6)}
 .palco-stage{text-align:center;padding:26px 14px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1)}
 .palco-stage .lbl{color:var(--muted);text-transform:uppercase;letter-spacing:.14em;font-size:13px}
-.palco-stage .name{font-size:clamp(30px,7vw,64px);font-weight:900;color:#fff;text-shadow:0 0 28px rgba(226,50,74,.7);min-height:1.3em;overflow-wrap:anywhere;line-height:1.15;margin:8px 0}
+.palco-stage .name{font-size:clamp(26px,4.6vw,44px);font-weight:900;color:#fff;text-shadow:0 0 28px rgba(226,50,74,.7);min-height:1.3em;overflow-wrap:anywhere;line-height:1.15;margin:8px 0}
+/* antes do sorteio: frase menor e mais leve que o nome do ganhador */
+.palco-stage.espera .name{font-size:clamp(20px,2.8vw,28px);font-weight:700;text-shadow:none;letter-spacing:.01em;line-height:1.3;text-wrap:balance}
 .palco-stage.girando .name{animation:pulsa .45s ease-in-out infinite alternate}
 .palco-stage.revelado .name{animation:revela .7s cubic-bezier(.2,1.4,.4,1) both}
 @keyframes pulsa{from{opacity:.7}to{opacity:1}}
@@ -1169,6 +1171,7 @@ function palcoAbrir(){
   const p = $("palco");
   if(!p.dataset.img){ $("palcoFoto").src = $("fotoCamisa").src; $("palcoLogo").src = $("logoImg").src; p.dataset.img = "1"; }
   if(!R.res){
+    $("palcoStage").classList.add("espera");
     $("rLbl").textContent = "Tudo pronto"; $("rNome").textContent = "Clique em Sortear"; $("rSub").textContent = "";
     $("palcoStage").classList.remove("girando", "revelado");
     $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rSuplentes").innerHTML = ""; $("rVerif").innerHTML = "";
@@ -1206,7 +1209,7 @@ function rAnimar(final, lista){
   return new Promise(ok => {
     const dur = 8000, t0 = performance.now();
     $("rLbl").textContent = "Sorteando…"; $("rSub").textContent = "";
-    $("palcoStage").classList.remove("revelado"); $("palcoStage").classList.add("girando");
+    $("palcoStage").classList.remove("revelado", "espera"); $("palcoStage").classList.add("girando");
     (function tick(t){
       const p = (t - t0)/dur;
       if(p >= 1){ $("rNome").textContent = "@" + final; rSom.fim(); $("palcoStage").classList.remove("girando"); $("palcoStage").classList.add("revelado"); rConfete(); return ok(); }
