@@ -1202,7 +1202,7 @@ function rConfete(){
 }
 function rAnimar(final, lista){
   return new Promise(ok => {
-    const dur = 3500, t0 = performance.now();
+    const dur = 8000, t0 = performance.now();
     $("rLbl").textContent = "Sorteando…"; $("rSub").textContent = "";
     $("palcoStage").classList.remove("revelado"); $("palcoStage").classList.add("girando");
     (function tick(t){
