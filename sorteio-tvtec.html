@@ -135,6 +135,13 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
 .gan-u{flex:1;min-width:0;font-size:clamp(18px,3.4vw,26px);font-weight:800;word-break:break-all}
 .gan-u a{text-decoration:none}
 .gan-v{font-size:13px;color:var(--muted)}
+.gan-item{flex-wrap:wrap}
+.gan-acoes{display:flex;gap:6px}
+.gan-b{font:inherit;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:transparent;color:var(--muted);cursor:pointer}
+.gan-b:hover{color:var(--ink);border-color:rgba(255,255,255,.4)}
+.gan-b.ok.ativo{background:var(--ok);border-color:var(--ok);color:#06210f;font-weight:700}
+.gan-b.nao.ativo{background:var(--bad);border-color:var(--bad);color:#2b0704;font-weight:700}
+.gan-item.fora .gan-u a{text-decoration:line-through;opacity:.55}
 .gan-vazio{color:var(--muted);padding:14px;border:1px dashed rgba(255,255,255,.18);border-radius:12px;text-align:center}
 .det{margin-top:18px}
 .det.off{display:none}
@@ -203,7 +210,6 @@ body.palco-so main > :not(#palco),body.palco-so footer{display:none!important}
       <div class="palco-gan">
         <h3>Ganhadores</h3>
         <ol class="gan" id="rGanhadores"></ol>
-        <button class="btn ghost" id="palcoLimpar" disabled style="margin-top:14px">Limpar ganhadores e liberar todos</button>
         <div id="palcoMsg"></div>
       </div>
     </div>
@@ -258,6 +264,7 @@ body.palco-so main > :not(#palco),body.palco-so footer{display:none!important}
   <section class="card" id="detalhesCard">
     <h2>Detalhes do último sorteio</h2>
     <p class="sub">Comentário do ganhador, conferência de seguidor, verificação pública, quem ficou de fora e o link do resultado. Esses dados não aparecem na tela do sorteio.</p>
+    <button class="btn ghost" id="palcoLimpar" disabled>Limpar ganhadores e liberar todos</button>
     <div id="rLeitura"></div>
     <p class="hint" id="rInfo">Somente quem comentou nesta publicação. Cada perfil conta uma vez; o perfil da emissora não participa.</p>
     <div class="hint" id="rSub"></div>
@@ -1159,10 +1166,30 @@ const rSom = {
   fim(){ [523.25, 659.25, 783.99, 1046.5].forEach((fq, i) => this.nota(fq, i*0.11, 0.35, "triangle", 0.16)); this.nota(1046.5, 0.5, 0.9, "triangle", 0.16); this.nota(1318.5, 0.5, 0.9, "sine", 0.08); }
 };
 /* ---------- tela do sorteio (palco) ---------- */
+const API_SIT = API_IG.replace(/sorteio-instagram$/, "sorteio-situacao");
+let situacoes = {};
+async function sitCarregar(){
+  try{ const r = await fetch(API_SIT); const j = await r.json(); if(r.ok){ situacoes = j; rRenderGanhadores(); } }catch(_){ /* sem a situação, a lista continua */ }
+}
+async function sitMarcar(id, status){
+  if(!$("rPin").value){ rMsg("palcoMsg", "Digite a senha do operador no passo 1 para marcar o ganhador."); return; }
+  let motivo = "";
+  if(status === "desclassificado"){
+    motivo = prompt("Motivo da desclassificação (obrigatório, fica público na auditoria).", "não cumpriu o regulamento") || "";
+    if(!motivo.trim()) return;
+  }
+  try{
+    const r = await fetch(API_SIT, { method:"POST", headers:{ "content-type":"application/json", "x-sorteio-pin": $("rPin").value }, body: JSON.stringify({ resultado_id:id, status, motivo }) });
+    const j = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(j.erro || "Falha na comunicação (HTTP " + r.status + ").");
+    situacoes[id] = { status:j.status, motivo:j.motivo };
+    rMsg("palcoMsg", ""); rRenderGanhadores(); rAuditoria();
+  }catch(e){ rMsg("palcoMsg", esc(e.message || String(e))); }
+}
 function rRenderGanhadores(){
   const l = (R.sorteados || []).slice().sort((a, b) => a.sorteio_numero - b.sorteio_numero);
   $("rGanhadores").innerHTML = l.length
-    ? l.map((x, i) => `<li class="gan-item"><span class="gan-n">${i + 1}º</span><span class="gan-u"><a href="https://www.instagram.com/${esc(x.usuario)}/" target="_blank" rel="noopener">@${esc(x.usuario)}</a></span><a class="gan-v" href="?verificar=${encodeURIComponent(x.resultado_id)}" target="_blank" rel="noopener">verificar</a></li>`).join("")
+    ? l.map((x, i) => `<li class="gan-item${situacoes[x.resultado_id]?.status === "desclassificado" ? " fora" : ""}"><span class="gan-n">${i + 1}º</span><span class="gan-u"><a href="https://www.instagram.com/${esc(x.usuario)}/" target="_blank" rel="noopener">@${esc(x.usuario)}</a></span><span class="gan-acoes"><button type="button" class="gan-b ok${situacoes[x.resultado_id]?.status === "classificado" ? " ativo" : ""}" data-id="${esc(x.resultado_id)}" data-s="classificado">Classificado</button><button type="button" class="gan-b nao${situacoes[x.resultado_id]?.status === "desclassificado" ? " ativo" : ""}" data-id="${esc(x.resultado_id)}" data-s="desclassificado">Desclassificado</button></span><a class="gan-v" href="?verificar=${encodeURIComponent(x.resultado_id)}" target="_blank" rel="noopener">verificar</a></li>`).join("")
     : `<li class="gan-vazio">Os ganhadores aparecem aqui, na ordem do sorteio.</li>`;
   palcoBotaoLimpar();
 }
@@ -1176,7 +1203,7 @@ function palcoAbrir(){
     $("palcoStage").classList.remove("girando", "revelado");
     $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rSuplentes").innerHTML = ""; $("rVerif").innerHTML = "";
   }
-  rRenderGanhadores();
+  rRenderGanhadores(); sitCarregar();
   if(p.classList.contains("hidden")) rMsg("palcoMsg", "");
   p.classList.remove("hidden"); document.body.classList.add("palco-aberto"); p.scrollIntoView({ behavior:"smooth", block:"start" });
 }
@@ -1355,7 +1382,7 @@ async function rLimpar(semConfirmar){
 }
 
 /* ---------- registro de auditoria (servidor) ---------- */
-const EV_NOMES = { COLETA_REALIZADA:"Coleta de comentários", LISTA_LIMPA:"Lista limpa", SORTEIO_REALIZADO:"Sorteio realizado", VERIFICACAO_SEGUIDOR:"Verificação de seguidor", SENHA_INCORRETA:"Senha incorreta", SORTEIOS_LIMPOS:"Sorteios limpos", IMPEDIDOS_ALTERADOS:"Perfis impedidos alterados", SORTEIO_OFICIAL_AGENDADO:"Sorteio oficial agendado" };
+const EV_NOMES = { COLETA_REALIZADA:"Coleta de comentários", LISTA_LIMPA:"Lista limpa", SORTEIO_REALIZADO:"Sorteio realizado", VERIFICACAO_SEGUIDOR:"Verificação de seguidor", SENHA_INCORRETA:"Senha incorreta", SORTEIOS_LIMPOS:"Sorteios limpos", IMPEDIDOS_ALTERADOS:"Perfis impedidos alterados", SORTEIO_OFICIAL_AGENDADO:"Sorteio oficial agendado", GANHADOR_SITUACAO:"Situação do ganhador" };
 function aResumo(e){
   let d = {}; try{ d = JSON.parse(e.dados); }catch(_){}
   const f = n => Number(n).toLocaleString("pt-BR");
@@ -1367,6 +1394,7 @@ function aResumo(e){
     case "VERIFICACAO_SEGUIDOR": t = `@${d.usuario}: ${d.seguindo === true ? "segue a conta" : d.seguindo === false ? "NÃO segue a conta" : "não foi possível confirmar"}`; break;
     case "IMPEDIDOS_ALTERADOS": t = `${d.acao === "remover" ? "Removido(s)" : "Adicionado(s)"}: ${f(d.quantidade)} perfil(is) · lista com ${f(d.total)}` + (d.motivo ? ` · motivo: ${d.motivo}` : "") + " (nomes não são exibidos)"; break;
     case "SORTEIO_OFICIAL_AGENDADO": t = `Sorteio oficial a partir de ${d.inicio_oficial} (${d.fuso}). ${d.observacao}`; break;
+    case "GANHADOR_SITUACAO": t = `@${d.usuario}: ${d.status === "classificado" ? "CLASSIFICADO" : "DESCLASSIFICADO"}` + (d.motivo ? ` · motivo: ${d.motivo}` : "") + ` (${d.sorteio_numero}º sorteio)`; break;
     case "SORTEIOS_LIMPOS": t = `${f(d.quantidade)} sorteio(s) arquivado(s) · motivo: ${d.motivo || "-"}`; break;
     case "SENHA_INCORRETA": t = `Tentativa com senha incorreta (${d.acao || "-"})`; break;
     default: t = String(e.dados).slice(0, 160);
@@ -1485,6 +1513,7 @@ $("rLimpar").onclick = () => rLimpar(false);
 $("rLimpar2").onclick = () => rLimpar(false);
 $("rAbrirPalco").onclick = () => { document.body.classList.add("palco-so"); palcoAbrir(); };
 $("palcoVoltar").onclick = palcoFechar;
+$("rGanhadores").addEventListener("click", e => { const b = e.target.closest ? e.target.closest("button[data-s]") : null; if(b) sitMarcar(b.dataset.id, b.dataset.s); });
 document.addEventListener("keydown", e => { if(e.key === "Escape" && !$("palco").classList.contains("hidden")) palcoFechar(); });
 $("aVerificar").onclick = aVerificar;
 $("aBaixar").onclick = aBaixar;
