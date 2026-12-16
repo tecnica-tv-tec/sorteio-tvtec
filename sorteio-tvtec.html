@@ -193,7 +193,7 @@ body.palco-so main > :not(#palco),body.palco-so footer{display:none!important}
           <div class="name" id="rNome">—</div>
         </div>
         <div class="palco-botoes">
-          <button class="btn" id="rSortear" disabled>Sortear ganhador</button>
+          <button class="btn" id="rSortear" disabled>Sortear</button>
           <button class="btn ghost" id="rNovoSorteio" disabled>Novo sorteio</button>
         </div>
         <div id="rMsg2"></div>
@@ -1355,7 +1355,7 @@ async function rLimpar(semConfirmar){
 }
 
 /* ---------- registro de auditoria (servidor) ---------- */
-const EV_NOMES = { COLETA_REALIZADA:"Coleta de comentários", LISTA_LIMPA:"Lista limpa", SORTEIO_REALIZADO:"Sorteio realizado", VERIFICACAO_SEGUIDOR:"Verificação de seguidor", SENHA_INCORRETA:"Senha incorreta", SORTEIOS_LIMPOS:"Sorteios limpos", IMPEDIDOS_ALTERADOS:"Perfis impedidos alterados" };
+const EV_NOMES = { COLETA_REALIZADA:"Coleta de comentários", LISTA_LIMPA:"Lista limpa", SORTEIO_REALIZADO:"Sorteio realizado", VERIFICACAO_SEGUIDOR:"Verificação de seguidor", SENHA_INCORRETA:"Senha incorreta", SORTEIOS_LIMPOS:"Sorteios limpos", IMPEDIDOS_ALTERADOS:"Perfis impedidos alterados", SORTEIO_OFICIAL_AGENDADO:"Sorteio oficial agendado" };
 function aResumo(e){
   let d = {}; try{ d = JSON.parse(e.dados); }catch(_){}
   const f = n => Number(n).toLocaleString("pt-BR");
@@ -1366,6 +1366,7 @@ function aResumo(e){
     case "SORTEIO_REALIZADO": t = `Ganhador @${d.ganhador} entre ${f(d.total_participantes)} participantes (${d.sorteio_numero}º sorteio)` + (d.permalink ? ` · ${d.permalink}` : ""); break;
     case "VERIFICACAO_SEGUIDOR": t = `@${d.usuario}: ${d.seguindo === true ? "segue a conta" : d.seguindo === false ? "NÃO segue a conta" : "não foi possível confirmar"}`; break;
     case "IMPEDIDOS_ALTERADOS": t = `${d.acao === "remover" ? "Removido(s)" : "Adicionado(s)"}: ${f(d.quantidade)} perfil(is) · lista com ${f(d.total)}` + (d.motivo ? ` · motivo: ${d.motivo}` : "") + " (nomes não são exibidos)"; break;
+    case "SORTEIO_OFICIAL_AGENDADO": t = `Sorteio oficial a partir de ${d.inicio_oficial} (${d.fuso}). ${d.observacao}`; break;
     case "SORTEIOS_LIMPOS": t = `${f(d.quantidade)} sorteio(s) arquivado(s) · motivo: ${d.motivo || "-"}`; break;
     case "SENHA_INCORRETA": t = `Tentativa com senha incorreta (${d.acao || "-"})`; break;
     default: t = String(e.dados).slice(0, 160);
