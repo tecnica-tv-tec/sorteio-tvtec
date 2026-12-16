@@ -141,6 +141,8 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
 @media (max-width:760px){.palco-corpo{grid-template-columns:1fr;gap:18px;padding-top:16px}.palco-camisa img{max-height:250px}.palco-top{padding:10px 14px}.palco-botoes .btn{padding:12px 18px;font-size:16px}}
 @media (prefers-reduced-motion:reduce){.palco-stage.girando .name,.palco-stage.revelado .name,.gan-item{animation:none}}
 body.palco-aberto > header,body.palco-aberto .hero{display:none}
+/* aberta pelo botão: só a tela do sorteio e os ganhadores */
+body.palco-so main > :not(#palco),body.palco-so footer{display:none!important}
 .hidden{display:none!important}
 #certificado{display:none}
 @media print{
@@ -1175,7 +1177,7 @@ function palcoAbrir(){
   if(p.classList.contains("hidden")) rMsg("palcoMsg", "");
   p.classList.remove("hidden"); document.body.classList.add("palco-aberto"); p.scrollIntoView({ behavior:"smooth", block:"start" });
 }
-function palcoFechar(){ $("palco").classList.add("hidden"); document.body.classList.remove("palco-aberto"); }
+function palcoFechar(){ $("palco").classList.add("hidden"); document.body.classList.remove("palco-aberto", "palco-so"); }
 function rConfete(){
   try{
     if(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1477,7 +1479,7 @@ $("rCopiar").onclick = async () => {
 $("rNovo").onclick = () => rLimpar(true);
 $("rLimpar").onclick = () => rLimpar(false);
 $("rLimpar2").onclick = () => rLimpar(false);
-$("rAbrirPalco").onclick = palcoAbrir;
+$("rAbrirPalco").onclick = () => { document.body.classList.add("palco-so"); palcoAbrir(); };
 $("palcoVoltar").onclick = palcoFechar;
 document.addEventListener("keydown", e => { if(e.key === "Escape" && !$("palco").classList.contains("hidden")) palcoFechar(); });
 $("aVerificar").onclick = aVerificar;
