@@ -1192,12 +1192,14 @@ function rRenderGanhadores(){
     ? l.map((x, i) => `<li class="gan-item${situacoes[x.resultado_id]?.status === "desclassificado" ? " fora" : ""}"><span class="gan-n">${i + 1}º</span><span class="gan-u"><a href="https://www.instagram.com/${esc(x.usuario)}/" target="_blank" rel="noopener">@${esc(x.usuario)}</a></span><span class="gan-acoes"><button type="button" class="gan-b ok${situacoes[x.resultado_id]?.status === "classificado" ? " ativo" : ""}" data-id="${esc(x.resultado_id)}" data-s="classificado">Classificado</button><button type="button" class="gan-b nao${situacoes[x.resultado_id]?.status === "desclassificado" ? " ativo" : ""}" data-id="${esc(x.resultado_id)}" data-s="desclassificado">Desclassificado</button></span><a class="gan-v" href="?verificar=${encodeURIComponent(x.resultado_id)}" target="_blank" rel="noopener">verificar</a></li>`).join("")
     : `<li class="gan-vazio">Os ganhadores aparecem aqui, na ordem do sorteio.</li>`;
   palcoBotaoLimpar();
-  if(!camisaTimer) palcoCamisa();
+  palcoCamisa();
 }
-let camisaTimer = null;
-function camisaVermelhaAtual(){ return (R.sorteados || []).some(x => situacoes[x.resultado_id]?.status !== "desclassificado"); }
+// a camisa só muda quando o 1º colocado (o primeiro não desclassificado) é marcado como Classificado
+function camisaVermelhaAtual(){
+  const primeiro = (R.sorteados || []).slice().sort((a, b) => a.sorteio_numero - b.sorteio_numero).find(x => situacoes[x.resultado_id]?.status !== "desclassificado");
+  return !!primeiro && situacoes[primeiro.resultado_id]?.status === "classificado";
+}
 function palcoCamisa(){
-  clearTimeout(camisaTimer); camisaTimer = null;
   const vermelha = camisaVermelhaAtual(), img = $("palcoFoto");
   img.src = $(vermelha ? "fotoVermelha" : "fotoCamisa").src;
   img.alt = vermelha ? "Camiseta vermelha do Paulista FC com o logotipo da TVTEC" : "Camiseta listrada do Paulista FC com o logotipo da TVTEC";
@@ -1264,13 +1266,12 @@ async function rSortear(novo){
     R.res = res;
     $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rSuplentes").innerHTML = ""; $("rVerif").innerHTML = "";
     $("rCopiar").classList.add("hidden"); $("rNovo").classList.add("hidden");
-    palcoAbrir(); palcoCamisa();
+    palcoAbrir();
     await rAnimar(res.resultado[0], res.participantes);
     const ganhador = res.resultado[0];
     R.sorteados = R.sorteados.filter(x => x.usuario !== ganhador).concat([{ usuario:ganhador, sorteio_numero:res.sorteio_numero, resultado_id:res.id }]);
     R.base = R.base.filter(u => u !== ganhador);
     rRecalcular();
-    camisaTimer = setTimeout(palcoCamisa, 5000);
     rRenderGanhadores();
     rMostrar(res);
     rHistorico(); rAuditoria();
