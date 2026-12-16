@@ -117,7 +117,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px 0 40px}
 .palco-camisa img{position:relative;z-index:1;width:100%;max-height:480px;object-fit:cover;object-position:center 45%;border-radius:16px;border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 60px rgba(0,0,0,.6)}
 .palco-stage{text-align:center;padding:26px 14px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1)}
 .palco-stage .lbl{color:var(--muted);text-transform:uppercase;letter-spacing:.14em;font-size:13px}
-.palco-stage .name{font-size:clamp(30px,7vw,64px);font-weight:900;color:#fff;text-shadow:0 0 28px rgba(226,50,74,.7);min-height:1.3em;word-break:break-all;line-height:1.15;margin:8px 0}
+.palco-stage .name{font-size:clamp(30px,7vw,64px);font-weight:900;color:#fff;text-shadow:0 0 28px rgba(226,50,74,.7);min-height:1.3em;overflow-wrap:anywhere;line-height:1.15;margin:8px 0}
 .palco-stage.girando .name{animation:pulsa .45s ease-in-out infinite alternate}
 .palco-stage.revelado .name{animation:revela .7s cubic-bezier(.2,1.4,.4,1) both}
 @keyframes pulsa{from{opacity:.7}to{opacity:1}}
@@ -199,6 +199,8 @@ body.palco-aberto > header,body.palco-aberto .hero{display:none}
       <div class="palco-gan">
         <h3>Ganhadores</h3>
         <ol class="gan" id="rGanhadores"></ol>
+        <button class="btn ghost" id="palcoLimpar" disabled style="margin-top:14px">Limpar ganhadores e liberar todos</button>
+        <div id="palcoMsg"></div>
       </div>
     </div>
   </div>
@@ -1105,7 +1107,8 @@ async function rBuscar(){
     const foraSet = new Set(R.sorteados.map(x => x.usuario));
     R.impedidos = j.impedidos || [];
     const impSet = new Set(R.impedidos);
-    R.base = todosPerfis.filter(u => !foraSet.has(u) && !impSet.has(u));
+    R.todos = todosPerfis.filter(u => !impSet.has(u));
+    R.base = R.todos.filter(u => !foraSet.has(u));
     R.sinalizados = j.sinalizados || []; R.reinst = new Set(); R.manuais = new Map();
     rRecalcular();
     const foraAqui = R.sorteados.filter(x => todosPerfis.includes(x.usuario));
@@ -1157,7 +1160,9 @@ function rRenderGanhadores(){
   $("rGanhadores").innerHTML = l.length
     ? l.map((x, i) => `<li class="gan-item"><span class="gan-n">${i + 1}º</span><span class="gan-u"><a href="https://www.instagram.com/${esc(x.usuario)}/" target="_blank" rel="noopener">@${esc(x.usuario)}</a></span><a class="gan-v" href="?verificar=${encodeURIComponent(x.resultado_id)}" target="_blank" rel="noopener">verificar</a></li>`).join("")
     : `<li class="gan-vazio">Os ganhadores aparecem aqui, na ordem do sorteio.</li>`;
+  palcoBotaoLimpar();
 }
+function palcoBotaoLimpar(){ $("palcoLimpar").disabled = !(R.sorteados || []).length; }
 function palcoAbrir(){
   const p = $("palco");
   if(!p.dataset.img){ $("palcoFoto").src = $("fotoCamisa").src; $("palcoLogo").src = $("logoImg").src; p.dataset.img = "1"; }
@@ -1167,6 +1172,7 @@ function palcoAbrir(){
     $("rComentario").innerHTML = ""; $("rSegue").innerHTML = ""; $("rSuplentes").innerHTML = ""; $("rVerif").innerHTML = "";
   }
   rRenderGanhadores();
+  if(p.classList.contains("hidden")) rMsg("palcoMsg", "");
   p.classList.remove("hidden"); document.body.classList.add("palco-aberto"); p.scrollIntoView({ behavior:"smooth", block:"start" });
 }
 function palcoFechar(){ $("palco").classList.add("hidden"); document.body.classList.remove("palco-aberto"); }
@@ -1437,21 +1443,29 @@ async function iRemover(u){
     rAuditoria();
   }catch(e){ iMsg(esc(e.message || String(e))); }
 }
-async function hLimpar(){
-  if(!$("rPin").value){ rMsg("hMsg", "Digite a senha do operador no campo do topo da página (passo 1)."); return; }
+async function hLimpar(onde){
+  const msg = typeof onde === "string" ? onde : "hMsg";
+  if(!$("rPin").value){ rMsg(msg, "Digite a senha do operador no campo do topo da página (passo 1)."); return; }
   if(!confirm("Limpar a lista de sorteios realizados?\n\n• Os sorteios saem desta tabela e quem já ganhou passa a poder concorrer de novo.\n• Nada é apagado: os registros continuam guardados, com link de verificação, e a limpeza fica gravada na auditoria.")) return;
-  const motivo = prompt("Motivo da limpeza (obrigatório, fica público na auditoria). Ex.: sorteios de teste");
+  const motivo = prompt("Motivo da limpeza (obrigatório, fica público na auditoria).", "sorteios de teste");
   if(!motivo || !motivo.trim()) return;
-  $("hLimpar").disabled = true;
+  $("hLimpar").disabled = true; $("palcoLimpar").disabled = true;
   try{
     const r = await apiIG({ limparsorteios: 1, motivo: motivo.trim() }, true);
-    rMsg("hMsg", r.arquivados ? `${r.arquivados} sorteio(s) arquivado(s). Motivo registrado na auditoria: ${esc(motivo.trim())}` : "Não havia sorteios para limpar.", "ok");
-    if(R.coleta || R.res || R.lista.length) rReset(true);
+    rMsg(msg, r.arquivados ? `${r.arquivados} sorteio(s) arquivado(s). Motivo registrado na auditoria: ${esc(motivo.trim())}` : "Não havia sorteios para limpar.", "ok");
+    if(R.coleta){
+      // mantém a leitura na tela: quem já tinha sido sorteado volta a concorrer
+      R.res = null; R.sorteados = []; R.base = (R.todos || []).slice();
+      rRecalcular();
+      $("rCopiar").classList.add("hidden"); $("rNovo").classList.add("hidden"); $("rPasso3").classList.add("off"); $("rSub").textContent = "";
+      if(!$("palco").classList.contains("hidden")) palcoAbrir(); else rRenderGanhadores();
+    } else if(R.res || R.lista.length) rReset(true);
     rHistorico(); rAuditoria();
-  }catch(e){ rMsg("hMsg", esc(e.message || String(e))); }
-  finally{ $("hLimpar").disabled = false; }
+  }catch(e){ rMsg(msg, esc(e.message || String(e))); }
+  finally{ $("hLimpar").disabled = false; palcoBotaoLimpar(); }
 }
-$("hLimpar").onclick = hLimpar;
+$("hLimpar").onclick = () => hLimpar("hMsg");
+$("palcoLimpar").onclick = () => hLimpar("palcoMsg");
 $("rBuscar").onclick = rBuscar;
 $("rSortear").onclick = () => rSortear(false);
 $("rNovoSorteio").onclick = () => rSortear(true);
